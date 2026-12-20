@@ -58,12 +58,14 @@ select = [
 python_version = "3.12"
 strict = true
 files = ["src", "tests"]
+mypy_path = "tests"
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]  # for tests/support
 addopts = "-ra --strict-markers --strict-config -m 'not integration and not live'"
 markers = [
   "integration: needs the Docker Compose services (`make up`)",
