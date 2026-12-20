@@ -1,0 +1,52 @@
+# Checks every pull request and every push to main (spec: docs/specs/m0-setup.md).
+# Third-party actions are pinned to a commit SHA, with the release in a comment.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.9.0"
+
+jobs:
+  check:
+    name: make check + pre-commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Install (fails if uv.lock is out of date)
+        run: uv sync --locked
+      - name: make check
+        run: make check
+      - name: pre-commit hooks (secrets scan, file hygiene)
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+
+  integration:
+    name: integration (Postgres + pgvector)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --locked
+      - name: Start Postgres from the Compose file
+        run: make up ENV_FILE=.env.example SERVICES=postgres
+      - run: make test-integration
+      - name: Stop services
+        if: always()
+        run: make down ENV_FILE=.env.example
