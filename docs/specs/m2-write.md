@@ -147,3 +147,27 @@ For each page: its slug, claim count, raw validity at draft (location and full),
 | C9 | `warden write --help`, `render --help`, `costs --help`; `write` on an unindexed repository fails before any model call | `tests/unit/test_cli.py` |
 | C10 | **Effort comparison** (manual, live, about $1): three python-dotenv pages at `medium` and `high`; table in this spec | manual |
 | C11 | **Milestone done-when** (manual, live; cost approved by the owner first): python-dotenv and httpx have full pages, rendered; raw citation validity and cost per repository reported in this spec and the journal | manual |
+
+## Result
+
+### Development runs on `cheap`
+
+python-dotenv, all pages, `cheap` (Haiku 5.5) at `low` effort: 12 pages, 13–21 calls, 100K–150K input tokens, 26K–43K output tokens, **$0.018–0.034 per run**. Three runs on 21 December, with the changes in between:
+- Two output schemas: repairs read no cache.
+- One shared schema: every repair read the draft's cache entry.
+- Refined grounding rule: raw validity at draft went from 31–100% per page to 100% on every page.
+
+### C10: effort comparison
+
+Three python-dotenv pages (`main-api-module`, `overview`, `loading-a-env-file-at-runtime`), `writer` (Sonnet 5.5), one run per effort, 21 December. The `high` run read the cache entries the `medium` run had written, so cost is compared as if there had been no cache hits.
+
+| Effort | Claims drafted | Location valid at draft | Fully valid at draft | Published | Output tokens | Cost (no cache) | Time |
+|---|---|---|---|---|---|---|---|
+| medium | 65 | 97% | 94% | 97% | 7,255 | $0.138 | 52 s |
+| high | 69 | 99% | 97% | 100% | 7,541 | $0.136 | 50 s |
+
+Both versions are rendered in `data/compare/medium/` and `data/compare/high/` (not in git). The owner's reading and the chosen effort: pending.
+
+### C11: milestone done-when
+
+Pending the owner's approval of the cost.
