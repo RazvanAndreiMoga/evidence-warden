@@ -54,7 +54,7 @@ Out of scope: database schema and migrations (M1), the in-process LiteLLM SDK mo
 |---|---|
 | `database` | it connects to `DATABASE_URL` and the `vector` extension is available |
 | `proxy` | `GET /v1/models` on the proxy lists every alias in `Alias` |
-| `langfuse` (`--live` only) | one `cheap` call succeeds, and Langfuse returns its trace within the timeout |
+| `langfuse` (`--live` only) | one `cheap` call succeeds, and Langfuse's observations API (`GET /api/public/v2/observations`, filtered by the call's trace ID) lists it within the timeout |
 
 It prints one line per check. The exit code is 0 only if every check passes.
 
@@ -65,6 +65,8 @@ It prints one line per check. The exit code is 0 only if every check passes.
 - **`embed` passed to `complete`:** it raises `ValueError`, because embeddings get their own function in M1.
 - **Proxy is down or the master key is wrong:** the `proxy` check fails with the HTTP status or connection error, not a traceback.
 - **Langfuse is slow to ingest:** the live check polls until a timeout (default 60 s), then fails with a hint to check the keys and the region.
+- **Langfuse rejects the keys (401/403):** the live check fails at once.
+- **Langfuse answers any other non-200 status** (for example 410 from a retired endpoint): the live check fails at once with the status and the start of the reply, instead of waiting for the timeout.
 - **Provider keys:** these live only in the proxy container's environment. The application process never reads them in development.
 
 ## Acceptance tests
@@ -76,7 +78,7 @@ It prints one line per check. The exit code is 0 only if every check passes.
 | A3 | The config loads into a `litellm.Router` (the M7 production path). A mocked call on every alias gets a cost above zero. | `tests/unit/test_litellm_config.py` |
 | A4 | No provider model name appears in `src/` (AGENTS.md rule 6) | `tests/unit/test_no_hardcoded_models.py` |
 | A5 | `complete` calls `litellm_proxy/<alias>` with the proxy URL and master key. It sends the trace headers, and it rejects `embed` and unknown names. | `tests/unit/test_llm.py` |
-| A6 | `doctor` reports pass/fail correctly for the proxy and Langfuse checks (HTTP mocked) | `tests/unit/test_doctor.py` |
+| A6 | `doctor` reports pass/fail correctly for the proxy and Langfuse checks (HTTP mocked). The Langfuse check queries the v2 observations API with the trace ID and a time window, ignores other traces, and fails fast on 401/403 and on unexpected statuses. | `tests/unit/test_doctor.py` |
 | A7 | `warden --help` and `warden doctor --help` work | `tests/unit/test_cli.py` |
 | A8 | Against the Compose Postgres: connect, create `vector`, run a distance query | `tests/integration/test_postgres.py` |
 | A9 | **Milestone done-when:** `make check` passes locally and in CI, and `make smoke` shows the `cheap` call's trace in Langfuse | manual |

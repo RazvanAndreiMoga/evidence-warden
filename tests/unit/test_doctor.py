@@ -1,6 +1,7 @@
 """Spec A6: `warden doctor` reports each check's state correctly (HTTP and model mocked)."""
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -90,30 +91,55 @@ class FakeClock:
         self.now += seconds
 
 
+NOON = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+
+
+def observations(*rows: dict[str, Any]) -> httpx.Response:
+    return httpx.Response(200, json={"data": list(rows), "meta": {}})
+
+
 def test_langfuse_passes_once_the_trace_appears(settings: Settings) -> None:
     model, clock, requests = FakeModel(), FakeClock(), []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        return httpx.Response(200 if len(requests) >= 3 else 404)
+        if len(requests) < 3:  # not ingested yet; another trace in the window must not count
+            return observations({"traceId": "0" * 32, "totalCost": 1.0})
+        trace_id = request.url.params["traceId"]
+        return observations(
+            {"traceId": trace_id, "type": "GENERATION", "totalCost": 0.0000038},
+            {"traceId": trace_id, "type": "SPAN", "totalCost": None},
+        )
 
     result = check_langfuse_trace(
-        settings, client_for(handler), complete_fn=model, sleep=clock.sleep, clock=clock
+        settings,
+        client_for(handler),
+        complete_fn=model,
+        sleep=clock.sleep,
+        clock=clock,
+        now=lambda: NOON,
     )
     assert result.ok, result.detail
     (call,) = model.calls
     assert call["alias"] is Alias.CHEAP
     trace_id = call["trace_id"]
-    assert str(requests[0].url) == f"https://langfuse.test/api/public/traces/{trace_id}"
-    assert requests[0].headers["Authorization"].startswith("Basic ")
+    first = requests[0]
+    assert first.url.path == "/api/public/v2/observations"
+    assert first.url.params["traceId"] == trace_id
+    assert "usage" in first.url.params["fields"].split(",")
+    assert first.url.params["fromStartTime"] == "2026-12-20T11:55:00+00:00"
+    assert first.url.params["toStartTime"] == "2026-12-20T12:05:00+00:00"
+    assert first.headers["Authorization"].startswith("Basic ")
     assert len(requests) == 3
+    assert "2 observation(s)" in result.detail
+    assert "$0.0000038" in result.detail
 
 
 def test_langfuse_times_out_with_a_hint(settings: Settings) -> None:
     clock = FakeClock()
     result = check_langfuse_trace(
         settings,
-        client_for(lambda _: httpx.Response(404)),
+        client_for(lambda _: observations()),
         complete_fn=FakeModel(),
         timeout_s=10,
         poll_s=3,
@@ -139,12 +165,28 @@ def test_langfuse_rejected_keys_fail_fast(settings: Settings) -> None:
     assert clock.now == 0
 
 
+def test_langfuse_unexpected_status_fails_fast_with_the_reason(settings: Settings) -> None:
+    """A retired endpoint answers 410; waiting can't fix that, so say so at once."""
+    clock = FakeClock()
+    gone = httpx.Response(410, text="This endpoint was removed.\n  Use v2 instead. " + "x" * 500)
+    result = check_langfuse_trace(
+        settings,
+        client_for(lambda _: gone),
+        complete_fn=FakeModel(),
+        sleep=clock.sleep,
+        clock=clock,
+    )
+    assert not result.ok
+    assert "HTTP 410" in result.detail
+    assert "This endpoint was removed. Use v2 instead." in result.detail
+    assert len(result.detail) < 300
+    assert clock.now == 0
+
+
 def test_langfuse_without_keys_makes_no_paid_call(settings: Settings) -> None:
     model = FakeModel()
     no_keys = settings.model_copy(update={"langfuse_public_key": ""})
-    result = check_langfuse_trace(
-        no_keys, client_for(lambda _: httpx.Response(200)), complete_fn=model
-    )
+    result = check_langfuse_trace(no_keys, client_for(lambda _: observations()), complete_fn=model)
     assert not result.ok
     assert not model.calls
 
@@ -152,7 +194,7 @@ def test_langfuse_without_keys_makes_no_paid_call(settings: Settings) -> None:
 def test_langfuse_reports_a_failed_model_call(settings: Settings) -> None:
     result = check_langfuse_trace(
         settings,
-        client_for(lambda _: httpx.Response(200)),
+        client_for(lambda _: observations()),
         complete_fn=FakeModel(error=RuntimeError("proxy said no")),
     )
     assert not result.ok
