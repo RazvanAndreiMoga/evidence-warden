@@ -10,14 +10,17 @@ import os
 import re
 import secrets
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 # Prices come from the price map bundled with the pinned LiteLLM version, not one downloaded at
 # import time, so costs are reproducible (ADR-0001, rule 2). Must be set before importing litellm.
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
+import httpx
 import litellm
+from litellm import exceptions as provider_errors
 
 from evidence_warden.config import Settings, get_settings
 
@@ -109,3 +112,78 @@ def _check_params(params: Mapping[str, Any]) -> None:
         raise ValueError(f"sampling parameters are not allowed (ADR-0001, rule 1): {forbidden}")
     if params.get("stream"):
         raise ValueError("complete() does not stream; streaming gets its own function in M4")
+
+
+InputType = Literal["document", "query"]
+
+
+class TransientModelError(RuntimeError):
+    """A rate limit or a temporary provider failure: the caller may retry."""
+
+
+@dataclass(frozen=True)
+class Embeddings:
+    vectors: list[list[float]]
+    tokens: int
+
+
+_TRANSIENT = (
+    provider_errors.RateLimitError,
+    provider_errors.APIConnectionError,
+    provider_errors.InternalServerError,
+    provider_errors.ServiceUnavailableError,
+    provider_errors.Timeout,
+)
+
+
+def embed(
+    texts: Sequence[str], *, input_type: InputType, settings: Settings | None = None
+) -> Embeddings:
+    """Embed `texts` with the `embed` alias. `input_type` tells the model which side of a search
+    the text is on (Voyage prepends a different instruction to each).
+
+    Raises TransientModelError for rate limits and temporary failures, so callers can back off.
+    """
+    if input_type not in ("document", "query"):
+        raise ValueError(f"input_type must be 'document' or 'query', got {input_type!r}")
+    if not texts:
+        return Embeddings([], 0)
+    settings = settings or get_settings()
+    try:
+        response = litellm.embedding(
+            model=f"litellm_proxy/{Alias.EMBED.value}",
+            input=list(texts),
+            input_type=input_type,
+            api_base=settings.litellm_proxy_url,
+            api_key=settings.litellm_master_key.get_secret_value(),
+        )
+    except _TRANSIENT as exc:
+        raise TransientModelError(f"{type(exc).__name__}: {exc}") from exc
+    vectors = [list(item["embedding"]) for item in sorted(response.data, key=lambda d: d["index"])]
+    if len(vectors) != len(texts):
+        raise ValueError(f"asked for {len(texts)} embeddings, got {len(vectors)}")
+    usage = getattr(response, "usage", None)
+    return Embeddings(vectors, int(getattr(usage, "total_tokens", 0) or 0))
+
+
+def alias_model(
+    alias: Alias | str, *, settings: Settings | None = None, client: httpx.Client | None = None
+) -> str:
+    """The provider model behind `alias`, as the proxy reports it (for cache keys and records)."""
+    resolved = Alias(alias)
+    settings = settings or get_settings()
+    http = client or httpx.Client()
+    try:
+        reply = http.get(
+            f"{settings.litellm_proxy_url.rstrip('/')}/v1/model/info",
+            headers={"Authorization": f"Bearer {settings.litellm_master_key.get_secret_value()}"},
+            timeout=10,
+        )
+        reply.raise_for_status()
+    finally:
+        if client is None:
+            http.close()
+    for entry in reply.json().get("data", []):
+        if entry.get("model_name") == resolved.value:
+            return str(entry["litellm_params"]["model"])
+    raise LookupError(f"the proxy serves no {resolved.value!r} alias")

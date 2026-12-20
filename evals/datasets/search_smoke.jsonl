@@ -1,0 +1,10 @@
+{"repo": "theskumar/python-dotenv", "query": "How does it locate the env file by searching upward from the current directory?", "expected_path": "src/dotenv/main.py"}
+{"repo": "theskumar/python-dotenv", "query": "How are quoted values, escape sequences and comments on a line parsed?", "expected_path": "src/dotenv/parser.py"}
+{"repo": "theskumar/python-dotenv", "query": "Which terminal command writes a new key and value into the file?", "expected_path": "src/dotenv/cli.py"}
+{"repo": "encode/httpx", "query": "Which headers are removed when a redirect goes to a different origin?", "expected_path": "httpx/_client.py"}
+{"repo": "encode/httpx", "query": "How is a digest authentication challenge from the server answered?", "expected_path": "httpx/_auth.py"}
+{"repo": "encode/httpx", "query": "How is a compressed response body (gzip, brotli, zstd) decoded while streaming?", "expected_path": "httpx/_decoders.py"}
+{"repo": "encode/httpx", "query": "How can requests be sent straight to a WSGI app without opening a network connection?", "expected_path": "httpx/_transports/wsgi.py"}
+{"repo": "fastapi/fastapi", "query": "How are the sub-dependencies of an endpoint resolved, and their values reused within one request?", "expected_path": "fastapi/dependencies/utils.py"}
+{"repo": "fastapi/fastapi", "query": "How is the OpenAPI document built from the application's routes?", "expected_path": "fastapi/openapi/utils.py"}
+{"repo": "fastapi/fastapi", "query": "How are dates, decimals, sets and Pydantic models turned into JSON-compatible data?", "expected_path": "fastapi/encoders.py"}

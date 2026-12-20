@@ -3,9 +3,12 @@
 import re
 from typing import Any
 
+import httpx
 import litellm
 import pytest
+from litellm import exceptions as litellm_errors
 
+from evidence_warden import llm
 from evidence_warden.config import Settings
 from evidence_warden.llm import Alias, complete, new_trace_id
 
@@ -111,3 +114,79 @@ def test_real_litellm_accepts_the_call_shape(settings: Settings) -> None:
         Alias.CHEAP, MESSAGES, settings=settings, trace_id=new_trace_id(), mock_response="pong"
     )
     assert response.choices[0].message.content == "pong"
+
+
+# --------------------------------------------------------------------------- embeddings (B7)
+
+
+class FakeEmbedding:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.error = error
+
+    def __call__(self, **kwargs: Any) -> litellm.EmbeddingResponse:
+        self.calls.append(kwargs)
+        if self.error:
+            raise self.error
+        data = [
+            {"object": "embedding", "index": i, "embedding": [float(i)] * 3}
+            for i in range(len(kwargs["input"]))
+        ]
+        # Out of order on purpose: results must be matched to inputs by index.
+        return litellm.EmbeddingResponse(
+            model="x", data=data[::-1], usage=litellm.Usage(prompt_tokens=7, total_tokens=7)
+        )
+
+
+def test_embed_calls_the_embed_alias(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    fake = FakeEmbedding()
+    monkeypatch.setattr(litellm, "embedding", fake)
+    result = llm.embed(["a", "b"], input_type="query", settings=settings)
+    (call,) = fake.calls
+    assert call["model"] == "litellm_proxy/embed"
+    assert call["input"] == ["a", "b"]
+    assert call["input_type"] == "query"
+    assert call["api_base"] == "http://proxy.test:4000"
+    assert result.vectors == [[0.0] * 3, [1.0] * 3]
+    assert result.tokens == 7
+
+
+def test_embed_turns_rate_limits_into_transient_errors(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    error = litellm_errors.RateLimitError("429 slow down", llm_provider="voyage", model="x")
+    monkeypatch.setattr(litellm, "embedding", FakeEmbedding(error))
+    with pytest.raises(llm.TransientModelError, match="slow down"):
+        llm.embed(["a"], input_type="document", settings=settings)
+
+
+def test_embed_validates_its_input(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    fake = FakeEmbedding()
+    monkeypatch.setattr(litellm, "embedding", fake)
+    with pytest.raises(ValueError, match="input_type"):
+        llm.embed(["a"], input_type="passage", settings=settings)  # type: ignore[arg-type]
+    assert llm.embed([], input_type="document", settings=settings).vectors == []
+    assert not fake.calls
+
+
+def test_alias_model_reads_the_proxy(settings: Settings) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"model_name": "cheap", "litellm_params": {"model": "provider/small"}},
+                    {"model_name": "embed", "litellm_params": {"model": "provider/code-embed"}},
+                ]
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert llm.alias_model(Alias.EMBED, settings=settings, client=client) == "provider/code-embed"
+    assert str(seen[0].url) == "http://proxy.test:4000/v1/model/info"
+    assert seen[0].headers["Authorization"] == "Bearer sk-test-master"
+    with pytest.raises(LookupError, match="writer"):
+        llm.alias_model(Alias.WRITER, settings=settings, client=client)

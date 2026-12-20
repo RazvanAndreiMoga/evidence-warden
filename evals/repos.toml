@@ -1,0 +1,20 @@
+# The demo repositories, pinned to their latest release on 2026-12-20 (spec: docs/specs/m1-index.md).
+# `warden index <name>` uses the commit and exclusions listed here unless --commit overrides it.
+# Commit SHAs are public; the pragma stops the secrets scan from flagging them as hex strings.
+
+[[repo]]
+name = "theskumar/python-dotenv"
+ref = "v1.2.4"
+commit = "a565c2cc41599c48eabc6b7b7f5b826d43c5a6d7"  # pragma: allowlist secret
+
+[[repo]]
+name = "encode/httpx"
+ref = "0.29.0"
+commit = "c894c553dbbc6ecc25843d9ea8159a1e826f01d3"  # pragma: allowlist secret
+
+[[repo]]
+name = "fastapi/fastapi"
+ref = "0.168.3"
+commit = "be154114d8e42cb8700f6da5e674581ee45acca0"  # pragma: allowlist secret
+# These test the examples in docs_src/, which is documentation and not indexed.
+exclude = ["tests/test_tutorial/**"]
