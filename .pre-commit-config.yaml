@@ -19,7 +19,8 @@ repos:
     rev: v1.5.0
     hooks:
       - id: detect-secrets
-        args: ["--baseline", ".secrets.baseline"]
+        # `api_key: os.environ/...` lines name an environment variable, not a secret.
+        args: ["--baseline", ".secrets.baseline", "--exclude-lines", "os\\.environ/"]
         exclude: ^uv\.lock$
 
   - repo: local
