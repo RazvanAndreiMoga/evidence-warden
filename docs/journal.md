@@ -8,6 +8,7 @@ Format: **date: what happened.** Why it happened, and what was done about it.
 
 ## 2026-12-20 (M0)
 
+- **CI failed on a test that passed locally.** Typer forces coloured output when `GITHUB_ACTIONS` is set, and the colour codes split `--live` in the help text, so the assertion failed only in CI. Reproduced with `GITHUB_ACTIONS=true`; the CLI tests now strip colour codes before comparing text. First catch for CI, on the first pull request.
 - **"Verifier at temperature 0" is no longer possible.** Claude 5.x models reject `temperature`, `top_p` and `top_k` with an HTTP 400. On OpenRouter, none of the GPT-6.x models list `temperature` as a supported parameter either. Repeatability now comes from fixed prompt files, structured outputs and recorded responses in CI, and the gateway refuses sampling parameters outright. See ADR-0001, rule 1.
 - **LiteLLM downloads its price map when it is imported.** By default it fetches the latest price list from GitHub, so cost figures could change between runs without any change of version, and tests touch the network. Fixed by setting `LITELLM_LOCAL_MODEL_COST_MAP=True` in the app, the tests and the proxy container.
 - **Some models are missing from LiteLLM's price map.** The 1.114.2 map knows the Claude, GPT and Voyage models we use, but not `qwen3.8-2.4t-a95b`. Its prices are set explicitly in `infra/litellm/config.yaml`, and a test checks that every alias produces a non-zero cost.
