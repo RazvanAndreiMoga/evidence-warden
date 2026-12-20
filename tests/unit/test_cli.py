@@ -7,6 +7,11 @@ import pytest
 from typer.testing import CliRunner
 
 import evidence_warden.cli as cli
+from evidence_warden import llm
+from evidence_warden.agents.pipeline import PageOutcome, WriteReport
+from evidence_warden.agents.planner import PageSpec
+from evidence_warden.agents.structured import RunRecord
+from evidence_warden.agents.writer import PageResult
 from evidence_warden.config import get_settings
 from evidence_warden.doctor import CheckResult
 from evidence_warden.index.search import SearchError
@@ -100,3 +105,108 @@ def test_migrate_upgrades_the_configured_database(monkeypatch: pytest.MonkeyPatc
         get_settings.cache_clear()
     assert result.exit_code == 0
     assert seen == ["postgresql://u:p@db.test:5432/x"]  # pragma: allowlist secret
+
+
+# ------------------------------------------------------------------------------- M2 (C9)
+
+
+@pytest.mark.parametrize(
+    ("command", "options"),
+    [
+        ("write", ["--alias", "--effort", "--pages", "--plan-only", "--concurrency"]),
+        ("render", ["--out"]),
+        ("costs", []),
+    ],
+)
+def test_m2_commands_have_help(command: str, options: list[str]) -> None:
+    result = runner.invoke(cli.app, [command, "--help"])
+    assert result.exit_code == 0
+    text = plain(result.output)
+    for option in options:
+        assert option in text
+
+
+def test_write_only_offers_writer_aliases_and_efforts() -> None:
+    text = plain(runner.invoke(cli.app, ["write", "--help"]).output)
+    for word in ("writer", "cheap", "open", "low", "medium", "high"):
+        assert word in text
+    result = runner.invoke(cli.app, ["write", "a/b", "--alias", "judge"])
+    assert result.exit_code != 0
+
+
+def test_write_on_an_unindexed_repo_fails_before_any_model_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def not_indexed(*_: object, **__: object) -> None:
+        raise SearchError("'a/b' is not indexed: run `warden index a/b` first")
+
+    def no_model_calls(*_: object, **__: object) -> None:
+        raise AssertionError("a model was called")
+
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli, "require_schema", lambda *_: None)
+    monkeypatch.setattr(cli, "load_repo_view", not_indexed)
+    monkeypatch.setattr(cli, "write_repository", no_model_calls)
+    monkeypatch.setattr(llm, "alias_model", no_model_calls)
+    monkeypatch.setattr(llm, "complete", no_model_calls)
+    result = runner.invoke(cli.app, ["write", "a/b"])
+    assert result.exit_code == 1
+    assert "write failed: 'a/b' is not indexed" in plain(result.output)
+    assert "Traceback" not in result.output
+
+
+def test_render_and_costs_on_an_unindexed_repo_fail_cleanly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def not_indexed(*_: object, **__: object) -> None:
+        raise SearchError("'a/b' is not indexed")
+
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli, "require_schema", lambda *_: None)
+    monkeypatch.setattr(cli, "load_pages", not_indexed)
+    monkeypatch.setattr(cli, "cost_report", not_indexed)
+    for command in ("render", "costs"):
+        result = runner.invoke(cli.app, [command, "a/b"])
+        assert result.exit_code == 1
+        assert f"{command} failed: 'a/b' is not indexed" in plain(result.output)
+
+
+def test_write_reports_pages_and_totals_and_fails_when_a_page_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def spec(slug: str, position: int) -> PageSpec:
+        return PageSpec(
+            slug=slug, position=position, kind="module", title=slug, focus="f", paths=[], symbols=[]
+        )
+
+    def record(slug: str, cost: float) -> RunRecord:
+        return RunRecord("draft", slug, "cheap", "m", "low", "v", 1, 1, 0, 0, cost, 1.0, "t", True)
+
+    stats = {"claims_drafted": 4, "valid_location_at_draft": 4, "valid_at_draft": 2, "published": 3}
+    good, bad = spec("a-page-with-a-rather-long-slug", 0), spec("broken", 1)
+    report = WriteReport(
+        "w" * 32,
+        "o/n",
+        "c" * 40,
+        [good, bad],
+        [
+            PageOutcome(good, PageResult(good, "T", (), stats, "v")),
+            PageOutcome(bad, None, "RuntimeError: boom"),
+        ],
+        [record(good.slug, 0.5), record(bad.slug, 0.25)],
+    )
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli, "require_schema", lambda *_: None)
+    monkeypatch.setattr(cli, "load_repo_view", lambda *_: SimpleNamespace(name="o/n"))
+    monkeypatch.setattr(cli, "_embedder", lambda *_: None)
+    monkeypatch.setattr(cli, "_search_fn", lambda *_: None)
+    monkeypatch.setattr(llm, "alias_model", lambda *_, **__: "anthropic/m")
+    monkeypatch.setattr(cli, "write_repository", lambda *_, **__: report)
+    result = runner.invoke(cli.app, ["write", "o/n", "--alias", "cheap", "--effort", "low"])
+    text = plain(result.output)
+    assert result.exit_code == 1
+    assert "(cheap: anthropic/m, effort low)" in text
+    assert "a-page-with-a-rather-long-slug     3/4     100%    50%      75%  $0.5000" in text
+    assert "broken" in text
+    assert "FAILED RuntimeError: boom  $0.2500" in text
+    assert "total $0.7500 (EUR 0.6909) in 2 calls" in text

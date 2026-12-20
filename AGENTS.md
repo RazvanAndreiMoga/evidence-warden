@@ -21,9 +21,14 @@ Add a dependency with `uv add <pkg>` (or `uv add --dev <pkg>`), never by editing
 ## Layout
 
 ```
-src/evidence_warden/  the package: cli.py, config.py, llm.py (the only module that calls models)
+src/evidence_warden/  the package: cli.py, config.py, llm.py (the only module that calls models),
+                      render.py (Markdown pages)
   db/                 SQLAlchemy models and Alembic migrations
   index/              fetch, files, redact, parse, graph, chunk, embed, store, search, pipeline
+  agents/             planner and page writer (LangGraph), context packs, structured calls, store
+  agents/prompts/     prompt files, one per role, versioned by content hash
+  guard/              deterministic checks: citations, fencing of repository data
+  obs/                cost reports
 tests/unit/           fast, no network, no Docker; run by `make check` (local git is fine)
 tests/integration/    @pytest.mark.integration, need `make up`; use their own databases
 tests/live/           @pytest.mark.live, real model calls; run by hand, never in CI

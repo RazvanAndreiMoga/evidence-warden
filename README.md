@@ -18,6 +18,9 @@ make smoke                   # one real cheap model call, confirmed in Langfuse
 make migrate                 # create the database tables
 make index-demo              # index python-dotenv, httpx and fastapi (a few minutes)
 uv run warden search httpx "which headers are dropped on a cross-origin redirect" --expand
+uv run warden write python-dotenv --alias cheap   # cited pages on the cheap model (about $0.03)
+uv run warden render python-dotenv                # Markdown in data/pages/theskumar/python-dotenv/
+uv run warden costs python-dotenv                 # what each write cost, in USD and EUR
 ```
 
 ## Read more
