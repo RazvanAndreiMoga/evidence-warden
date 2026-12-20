@@ -48,7 +48,7 @@ Each of the remaining parts is added to `pyproject.toml` in the milestone that f
 | `writer` | `anthropic/claude-sonnet-5-5` | 2.00 / 10.00 | Planned as frontier, Claude Sonnet class |
 | `verifier` | `openrouter/openai/gpt-6.2-sol` | 2.00 / 10.00 | A different family from the writer, at the same price |
 | `asker` | `anthropic/claude-sonnet-5-5` | 2.00 / 10.00 | Planned as mid-price. In the current Claude line-up (Haiku 0.10 → Sonnet 2 → Opus 4 → Fable 8), Sonnet is the middle. To be revisited in M7 with measured cost per question. |
-| `judge` | `anthropic/claude-fable-5-2` | 8.00 / 40.00 | Planned as the strongest model, used only in evals |
+| `judge` | `anthropic/claude-opus-5-5` | 4.00 / 20.00 | Planned as the strongest model, used only in evals. Opus 5.5 rather than Fable 5.2 (8 / 40), for cost; see below. |
 | `cheap` | `anthropic/claude-haiku-5-5` | 0.10 / 0.50 | Planned as small and cheap, for development and the CI gate |
 | `open` | `openrouter/qwen/qwen3.8-2.4t-a95b` | 2.00 / 6.00 | Planned as open-weight, Qwen class. This is the strongest Qwen whose weights are published (it has a Hugging Face ID). |
 | `embed` | `voyage/voyage-code-4`, 1024 dimensions | 0.12 / – | Code-specific; the first 200M tokens are free |
@@ -57,7 +57,12 @@ Rationale for the choices that weren't obvious:
 
 - **The verifier is not Claude.** In M6 the writer changes (Claude vs Qwen) while the verifier stays fixed. A Claude verifier would be grading its own family's writing in that comparison, and self-preference bias would favour the frontier side. GPT-6.2 Sol costs the same as the writer. If M3 calibration (kappa against my 150 labels) comes out below 0.6, the first fix is to move up to `openai/gpt-6.3-astra` (8 / 40), which is a config change.
 - **Why `open` is not `qwen4-max`.** The "Max" Qwen models are API-only: no weights are published. The newest open-weight Qwen 4 model (`qwen4-35b-a3b`, 0.02 / 0.15) is far smaller; it's a good second data point for M6 if time allows.
-- **The judge is Claude while the asker is Claude.** The same self-preference risk applies. It is controlled by calibrating the judge against 30 answers I label myself. If agreement is poor, the judge moves to `openai/gpt-6.3-astra`.
+- **The judge is Opus 5.5, not Fable 5.2.** Cost decides this one.
+  - **Cost:** Opus is half Fable's price per token, and Fable thinks on every call. That comes to roughly $3 instead of $6 per full eval run.
+  - **Strong enough:** a weaker judge can't hide, because it is calibrated against 30 answers I label myself (M5).
+  - **Same family as the asker:** a Claude judge grading a Claude asker risks self-preference, and the same calibration measures it.
+  - **If agreement is poor:** move to a non-Claude judge (the `open` or `verifier` model), or up to Fable 5.2.
+  - **For M5:** Opus 5.5 rejects forced `tool_choice` and can't turn thinking off, and its effort default is `medium`. So the judge uses structured outputs and sets effort explicitly.
 - **Embeddings: voyage-code-4.** The Ask agent embeds questions live, so the model must be an API. It is code-specific, which matters for the Recall@10 ≥ 0.8 target. It is effectively free at this project's volume. The optional general-vs-code experiment can use `voyage-4`: same key, same 1024 dimensions, so the `vector(1024)` column doesn't change. M1 must send `input_type="document"` when indexing and `input_type="query"` when searching.
 
 ### Rules that follow from this
@@ -93,3 +98,7 @@ Rationale for the choices that weren't obvious:
 - **OpenAI or Google direct instead of OpenRouter.** Direct APIs give native structured outputs and data controls, but cost one more key each. OpenRouter covers both the verifier and `open` with one key; it can be revisited if structured-output support through OpenRouter turns out to be weak.
 - **`voyage-code-3`.** It is now listed among Voyage's older models, with no free tokens and a higher price (0.18).
 - **OpenAI or Titan embeddings.** These are general-purpose, not code-specific; the code-vs-general question is better answered by the optional experiment.
+
+## Changes
+
+- **2026-12-20:** `judge` moved from `claude-fable-5-2` to `claude-opus-5-5`, for cost, before any eval ran.

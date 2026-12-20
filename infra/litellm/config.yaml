@@ -28,9 +28,8 @@ model_list:
 
   - model_name: judge
     litellm_params:
-      model: anthropic/claude-fable-5-2
+      model: anthropic/claude-opus-5-5
       api_key: os.environ/ANTHROPIC_API_KEY
-      timeout: 900 # Fable can take minutes on one hard request
 
   - model_name: cheap
     litellm_params:
