@@ -1,4 +1,4 @@
-"""Writing tables: pages, claims, runs (spec: m2-write).
+"""Writing tables: plans, pages, claims, runs (spec: m2-write).
 
 Revision ID: 0002
 Revises: 0001
@@ -28,6 +28,23 @@ def _created_at() -> sa.Column[object]:
 
 
 def upgrade() -> None:
+    op.create_table(
+        "plans",
+        _id(),
+        sa.Column(
+            "repo_id",
+            sa.BigInteger(),
+            sa.ForeignKey("repos.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("write_id", sa.String(32), nullable=False),
+        sa.Column("prompt_version", sa.String(64), nullable=False),
+        sa.Column("pages", postgresql.JSONB(), nullable=False),
+        _created_at(),
+    )
+    op.create_index("ix_plans_repo_id", "plans", ["repo_id"])
+    op.create_index("ix_plans_write_id", "plans", ["write_id"])
+
     op.create_table(
         "pages",
         _id(),
@@ -103,6 +120,7 @@ def upgrade() -> None:
         sa.Column("tokens_in", sa.Integer(), nullable=False),
         sa.Column("tokens_out", sa.Integer(), nullable=False),
         sa.Column("cache_read_tokens", sa.Integer(), nullable=False),
+        sa.Column("cache_write_tokens", sa.Integer(), nullable=False),
         sa.Column("cost_usd", sa.Float(), nullable=False),
         sa.Column("seconds", sa.Float(), nullable=False),
         sa.Column("langfuse_trace_id", sa.String(32), nullable=True),
@@ -115,5 +133,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    for table in ("runs", "claims", "pages"):
+    for table in ("runs", "claims", "pages", "plans"):
         op.drop_table(table)
