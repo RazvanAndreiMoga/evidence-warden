@@ -1,0 +1,60 @@
+# Local services: Postgres 16 + pgvector, and the LiteLLM proxy (ADR-0001).
+# Run through make (`make up`, `make down`), which passes `--env-file .env`.
+# Both bind to 127.0.0.1 only: nothing here is reachable from the network.
+
+name: evidence-warden
+
+services:
+  postgres:
+    # Same pgvector version as Neon in production (ADR-0002).
+    image: pgvector/pgvector:0.8.7-pg16-trixie
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-warden}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-warden}
+      POSTGRES_DB: ${POSTGRES_DB:-warden}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  litellm:
+    # Same version as the litellm Python package in uv.lock (ADR-0001).
+    image: ghcr.io/berriai/litellm:v1.114.2
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    # Only the variables the proxy needs are passed in: the provider keys live here, not in
+    # the application process.
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
+      # Langfuse through OpenTelemetry (`langfuse_otel` callback in config.yaml).
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
+      LITELLM_OTEL_V2: "true"
+      LITELLM_OTEL_LANGFUSE_SPAN_SCOPE: llm_only
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: span_only
+    ports:
+      - "127.0.0.1:${LITELLM_PORT:-4000}:4000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+
+volumes:
+  pgdata:

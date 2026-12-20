@@ -1,0 +1,70 @@
+# Model aliases, decided in docs/adr/0001-stack.md.
+#
+# Application code names only the alias (AGENTS.md rule 6). To change a model, edit this
+# file and the table in ADR-0001; tests/unit/test_litellm_config.py checks the shape.
+#
+# Prices come from LiteLLM's bundled price map (pinned with the LiteLLM version via
+# LITELLM_LOCAL_MODEL_COST_MAP; it includes cache-read and long-context prices). Models the
+# map doesn't know get explicit prices here.
+#
+# No sampling parameters (temperature/top_p/top_k): current Claude and OpenAI models reject
+# them (ADR-0001, rule 1).
+
+model_list:
+  - model_name: writer
+    litellm_params:
+      model: anthropic/claude-sonnet-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  - model_name: verifier
+    litellm_params:
+      model: openrouter/openai/gpt-6.2-sol
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  - model_name: asker
+    litellm_params:
+      model: anthropic/claude-sonnet-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  - model_name: judge
+    litellm_params:
+      model: anthropic/claude-fable-5-2
+      api_key: os.environ/ANTHROPIC_API_KEY
+      timeout: 900 # Fable can take minutes on one hard request
+
+  - model_name: cheap
+    litellm_params:
+      model: anthropic/claude-haiku-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  - model_name: open
+    litellm_params:
+      model: openrouter/qwen/qwen3.8-2.4t-a95b
+      api_key: os.environ/OPENROUTER_API_KEY
+      # Not in LiteLLM 1.114.2's price map; OpenRouter list price on 2026-12-20 (USD/token).
+      input_cost_per_token: 0.000002
+      output_cost_per_token: 0.000006
+
+  - model_name: embed
+    litellm_params:
+      model: voyage/voyage-code-4 # 1024 dimensions by default = the vector(1024) column
+      api_key: os.environ/VOYAGE_API_KEY
+    model_info:
+      mode: embedding
+
+litellm_settings:
+  callbacks: ["langfuse_otel"]
+  num_retries: 2
+  request_timeout: 600
+
+router_settings:
+  # Only the live Ask agent may fall back. writer/verifier/judge/open never do: a silent model
+  # switch would corrupt the measurements (ADR-0001, rule 3).
+  fallbacks:
+    - asker: ["cheap"]
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # Clients connect directly (no reverse proxy in front), so sign-in throttling can trust the
+  # peer address.
+  trusted_proxy_ranges: []
