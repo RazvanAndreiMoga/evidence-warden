@@ -6,7 +6,8 @@ SERVICES ?=
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file $(ENV_FILE)
 
 .DEFAULT_GOAL := help
-.PHONY: help install fmt lint typecheck test check up down logs test-integration smoke
+.PHONY: help install fmt lint typecheck test check up down logs test-integration smoke migrate \
+	index-demo search-smoke
 
 help: ## List the targets
 	@uv run python -c "import re; [print(f'  {m[0]:<18} {m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile', encoding='utf-8').read(), re.M)]"
@@ -40,8 +41,19 @@ down: ## Stop the local services (data is kept in a volume)
 logs: ## Follow the service logs
 	$(COMPOSE) logs -f $(SERVICES)
 
-test-integration: ## Tests that need `make up`
-	uv run pytest -m integration
+test-integration: ## Tests that need `make up` (live model tests excluded)
+	uv run pytest -m "integration and not live"
 
 smoke: ## One real `cheap` call through LiteLLM, confirmed in Langfuse
 	uv run warden doctor --live
+
+migrate: ## Create or update the database tables
+	uv run warden migrate
+
+index-demo: ## Index the three demo repositories at their pinned commits (evals/repos.toml)
+	uv run warden index theskumar/python-dotenv
+	uv run warden index encode/httpx
+	uv run warden index fastapi/fastapi
+
+search-smoke: ## M1 done-when: each smoke query finds its file in the top 5 (live, free)
+	uv run pytest -m live tests/live/test_search_smoke.py -v -s

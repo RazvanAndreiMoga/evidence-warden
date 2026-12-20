@@ -10,17 +10,25 @@ Rules for coding agents (and humans) working on EvidenceWarden. EvidenceWarden w
 | `make check` | Format check, lint, mypy (strict), unit tests. **Must pass before every commit.** |
 | `make fmt` | Auto-format and auto-fix lint |
 | `make up` / `make down` | Start / stop Postgres+pgvector and the LiteLLM proxy (Docker Compose) |
-| `make test-integration` | Tests that need the Compose services |
+| `make test-integration` | Tests that need the Compose services (never live models) |
 | `make smoke` | One real `cheap` model call, confirmed in Langfuse (costs a fraction of a cent) |
+| `make migrate` | Create or update the database tables (Alembic) |
+| `make index-demo` | Index the three demo repositories at their pinned commits (`evals/repos.toml`) |
+| `make search-smoke` | M1 done-when: each smoke query finds its file in the top 5 (live; embeddings are free) |
 
 Add a dependency with `uv add <pkg>` (or `uv add --dev <pkg>`), never by editing `uv.lock` by hand.
 
 ## Layout
 
 ```
-src/evidence_warden/  the package: cli.py, config.py, llm.py (the only module that calls models), ...
-tests/unit/           fast, no network, no Docker; run by `make check`
-tests/integration/    @pytest.mark.integration, need `make up`
+src/evidence_warden/  the package: cli.py, config.py, llm.py (the only module that calls models)
+  db/                 SQLAlchemy models and Alembic migrations
+  index/              fetch, files, redact, parse, graph, chunk, embed, store, search, pipeline
+tests/unit/           fast, no network, no Docker; run by `make check` (local git is fine)
+tests/integration/    @pytest.mark.integration, need `make up`; use their own databases
+tests/live/           @pytest.mark.live, real model calls; run by hand, never in CI
+tests/support/        helpers shared by the tests (throwaway git repositories)
+evals/                repos.toml (pinned demo repositories), datasets/ (smoke and golden sets)
 infra/                docker-compose.yml, litellm/config.yaml (model aliases), later template.yaml (SAM)
 docs/specs/           one spec per feature, written before the code
 docs/adr/             architecture decisions

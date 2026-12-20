@@ -15,6 +15,9 @@ make up                      # Postgres + pgvector, LiteLLM proxy
 make check                   # format, lint, types, unit tests
 uv run warden doctor         # database and proxy reachable?
 make smoke                   # one real cheap model call, confirmed in Langfuse
+make migrate                 # create the database tables
+make index-demo              # index python-dotenv, httpx and fastapi (a few minutes)
+uv run warden search httpx "which headers are dropped on a cross-origin redirect" --expand
 ```
 
 ## Read more
