@@ -27,9 +27,17 @@ model_list:
       api_key: os.environ/ANTHROPIC_API_KEY
 
   - model_name: judge
+    # Same model as `open` today, but deliberately a separate entry: changing `open` for the
+    # comparison must never change the judge. Starting choice; M5 picks the judge by measured
+    # agreement with hand labels (ADR-0001).
     litellm_params:
-      model: anthropic/claude-opus-5-5
-      api_key: os.environ/ANTHROPIC_API_KEY
+      model: openrouter/qwen/qwen3.8-2.4t-a95b
+      api_key: os.environ/OPENROUTER_API_KEY
+      # Not in LiteLLM 1.114.2's price map; OpenRouter list price on 2026-12-20 (USD/token).
+      input_cost_per_token: 0.000002
+      output_cost_per_token: 0.000006
+      cache_read_input_token_cost: 0.00000025
+      cache_creation_input_token_cost: 0.000002
 
   - model_name: cheap
     litellm_params:
@@ -43,6 +51,8 @@ model_list:
       # Not in LiteLLM 1.114.2's price map; OpenRouter list price on 2026-12-20 (USD/token).
       input_cost_per_token: 0.000002
       output_cost_per_token: 0.000006
+      cache_read_input_token_cost: 0.00000025
+      cache_creation_input_token_cost: 0.000002
 
   - model_name: embed
     litellm_params:

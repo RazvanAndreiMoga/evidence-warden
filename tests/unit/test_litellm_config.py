@@ -56,6 +56,21 @@ def test_only_the_ask_alias_falls_back(config: dict[str, Any]) -> None:
     assert not (sources | targets) & NO_FALLBACK
 
 
+def _family(entry: dict[str, Any]) -> str:
+    """The model's maker: `anthropic/claude-...` -> anthropic, `openrouter/qwen/...` -> qwen."""
+    parts = entry["litellm_params"]["model"].split("/")
+    return str(parts[1] if parts[0] == "openrouter" else parts[0])
+
+
+def test_evaluators_never_grade_their_own_family(deployments: dict[str, dict[str, Any]]) -> None:
+    """ADR-0001: judges favour their own model family, so each evaluator comes from another."""
+    family = {alias: _family(entry) for alias, entry in deployments.items()}
+    # The verifier grades the claims of both writers compared in M6.
+    assert family[Alias.VERIFIER] not in {family[Alias.WRITER], family[Alias.OPEN]}
+    # The judge grades the Ask agent's answers, which come from `cheap` when `asker` falls back.
+    assert family[Alias.JUDGE] not in {family[Alias.ASKER], family[Alias.CHEAP]}
+
+
 def test_embed_is_an_embedding_model(deployments: dict[str, dict[str, Any]]) -> None:
     assert deployments[Alias.EMBED]["model_info"]["mode"] == "embedding"
 
