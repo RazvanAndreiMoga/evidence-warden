@@ -8,11 +8,17 @@ license-files = ["LICENSE"]
 authors = [{ name = "Răzvan-Andrei Moga" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.20.1",
+    "detect-secrets==1.5.0",
     "httpx>=0.29.0",
     "litellm==1.114.2",
+    "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.10",
+    "tree-sitter>=0.27.0",
+    "tree-sitter-python>=0.25.0",
     "typer>=0.29.5",
 ]
 
