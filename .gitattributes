@@ -1,0 +1,5 @@
+# LF in the repository and in working trees, on every OS (this machine has core.autocrlf=true).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.gif binary
