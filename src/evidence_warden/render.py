@@ -1,9 +1,9 @@
-"""Render written pages to Markdown with footnoted citations (spec: m2-write, scope 7).
+"""Render pages to Markdown with footnoted citations and badges (m2-write scope 7, m3-verify 7).
 
-Only claims whose citations passed the checks are rendered. Each claim is followed by footnotes
-that link to the cited lines on GitHub at the pinned commit; a citation used twice on a page
-shares one footnote. Every page starts with a label saying it is AI-generated (EU AI Act,
-Article 50).
+Only claims whose citations passed the checks are rendered, and never a claim the verifier found
+contradicted. Each claim is followed by footnotes that link to the cited lines on GitHub at the
+pinned commit (a citation used twice on a page shares one footnote), then by its verification
+badge. Every page starts with a label saying it is AI-generated (EU AI Act, Article 50).
 """
 
 import re
@@ -22,6 +22,18 @@ DEFAULT_OUT = Path("data/pages")
 
 Cite = tuple[str, int, int]
 
+BADGES: dict[str | None, str] = {
+    "confirmed": "✅",
+    "plausible": "🟡",
+    "unverifiable": "⚪",
+    None: "⏳",
+}
+LEGEND = (
+    "✅ confirmed by the cited lines · 🟡 plausible: the cited lines show part of it · "
+    "⚪ unverifiable from the cited lines · ⏳ not checked yet. "
+    "Sentences the check found false are left out."
+)
+
 
 @dataclass(frozen=True)
 class RenderClaim:
@@ -30,6 +42,12 @@ class RenderClaim:
     text: str
     citations: tuple[Cite, ...]
     valid: bool
+    status: str | None = None
+    verifier_model: str | None = None
+
+    @property
+    def published(self) -> bool:
+        return self.valid and self.status != "contradicted"
 
 
 @dataclass(frozen=True)
@@ -55,13 +73,26 @@ def blob_url(repo_url: str, commit: str, path: str, start: int, end: int) -> str
     return f"{base}/blob/{commit}/{quote(path)}{anchor}"
 
 
-def label(repo: RenderRepo, writer_model: str) -> str:
-    return (
+def label(repo: RenderRepo, writer_model: str, verifier_models: Sequence[str] = ()) -> str:
+    source = (
         f"> **AI-generated.** An AI model (`{writer_model}`) wrote this page from "
         f"[{repo.name}]({repo.url.removesuffix('.git')}) at commit `{repo.commit[:12]}`. "
-        "Each sentence links to the lines of code it is based on. The links were checked "
-        "automatically; the sentences have not been reviewed by a person."
     )
+    if not verifier_models:
+        return source + (
+            "Each sentence links to the lines of code it is based on. The links were checked "
+            "automatically; the sentences have not been reviewed by a person."
+        )
+    verifiers = ", ".join(f"`{m}`" for m in verifier_models)
+    return source + (
+        "Each sentence links to the lines of code it is based on, and a second AI model "
+        f"({verifiers}) checked each sentence against those lines. The sentences have not been "
+        f"reviewed by a person.\n>\n> {LEGEND}"
+    )
+
+
+def _verifier_models(claims: Sequence[RenderClaim]) -> list[str]:
+    return sorted({c.verifier_model for c in claims if c.published and c.verifier_model})
 
 
 def _one_line(text: str) -> str:
@@ -74,17 +105,19 @@ def _line_label(cite: Cite) -> str:
 
 
 def render_page(repo: RenderRepo, page: RenderPage) -> str:
-    out = [f"# {_one_line(page.title)}", "", label(repo, page.writer_model)]
+    verifiers = _verifier_models(page.claims)
+    out = [f"# {_one_line(page.title)}", "", label(repo, page.writer_model, verifiers)]
     footnotes: dict[Cite, int] = {}
     sections: dict[str, list[str]] = {}
     for claim in sorted(page.claims, key=lambda c: c.position):
-        if not claim.valid:
+        if not claim.published:
             continue
         refs = []
         for cite in claim.citations:
             number = footnotes.setdefault(cite, len(footnotes) + 1)
             refs.append(f"[^{number}]")
-        sections.setdefault(claim.section, []).append(_one_line(claim.text) + "".join(refs))
+        badge = f" {BADGES[claim.status]}" if verifiers else ""
+        sections.setdefault(claim.section, []).append(_one_line(claim.text) + "".join(refs) + badge)
     for heading, sentences in sections.items():
         out += ["", f"## {_one_line(heading)}", "", " ".join(sentences)]
     if footnotes:
@@ -97,10 +130,15 @@ def render_page(repo: RenderRepo, page: RenderPage) -> str:
 
 def render_index(repo: RenderRepo, pages: Sequence[RenderPage]) -> str:
     models = sorted({p.writer_model for p in pages}) or ["none"]
-    out = [f"# {repo.name}", "", label(repo, ", ".join(models)), ""]
+    verifiers = _verifier_models([c for p in pages for c in p.claims])
+    out = [f"# {repo.name}", "", label(repo, ", ".join(models), verifiers), ""]
     for page in sorted(pages, key=lambda p: p.position):
-        published = sum(c.valid for c in page.claims)
-        out.append(f"- [{_one_line(page.title)}]({page.slug}.md) ({page.kind}, {published} claims)")
+        published = [c for c in page.claims if c.published]
+        counts = f"{len(published)} claims"
+        if verifiers:
+            confirmed = sum(c.status == "confirmed" for c in published)
+            counts += f", {confirmed} confirmed"
+        out.append(f"- [{_one_line(page.title)}]({page.slug}.md) ({page.kind}, {counts})")
     return "\n".join(out) + "\n"
 
 
@@ -132,6 +170,8 @@ def load_pages(engine: Engine, spec: str) -> tuple[RenderRepo, list[RenderPage]]
                                 for x in c.citations
                             ),
                             valid=c.citation_valid,
+                            status=c.status,
+                            verifier_model=c.verifier_model,
                         )
                         for c in claims
                     ),

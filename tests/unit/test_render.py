@@ -106,3 +106,67 @@ def test_write_pages_replaces_old_markdown(tmp_path: Path) -> None:
     assert [p.name for p in written] == ["index.md", "loading.md"]
     assert sorted(p.name for p in folder.iterdir()) == ["index.md", "loading.md"]
     assert (folder / "loading.md").read_bytes().count(b"\r\n") == 0
+
+
+# -- m3-verify C4: badges ------------------------------------------------------------------------
+
+VERIFIER = "openrouter/openai/gpt-6.2-sol"
+
+
+def vc(position: int, text: str, status: str | None, *, line: int = 10) -> RenderClaim:
+    return RenderClaim(
+        "Loading",
+        position,
+        text,
+        ((MAIN, line, line),),
+        True,
+        status=status,
+        verifier_model=VERIFIER if status else None,
+    )
+
+
+VERIFIED = RenderPage(
+    slug="verified",
+    title="Verified",
+    kind="module",
+    position=1,
+    writer_model="anthropic/claude-sonnet-5-5",
+    claims=(
+        vc(0, "One.", "confirmed"),
+        vc(1, "Two.", "plausible", line=11),
+        vc(2, "Three.", "unverifiable", line=12),
+        vc(3, "Four is false.", "contradicted", line=13),
+        vc(4, "Five.", None, line=14),
+    ),
+)
+
+
+def test_each_published_claim_ends_with_its_badge_after_its_footnotes() -> None:
+    text = render_page(REPO, VERIFIED)
+    assert "One.[^1] ✅ Two.[^2] 🟡 Three.[^3] ⚪ Five.[^4] ⏳" in text
+
+
+def test_contradicted_claims_are_never_rendered() -> None:
+    text = render_page(REPO, VERIFIED)
+    assert "Four is false." not in text
+    assert "#L13" not in text
+
+
+def test_the_label_names_the_verifier_and_explains_the_badges() -> None:
+    text = render_page(REPO, VERIFIED)
+    assert f"a second AI model (`{VERIFIER}`) checked each sentence" in text
+    assert "✅ confirmed by the cited lines" in text
+    assert "Sentences the check found false are left out." in text
+
+
+def test_a_page_without_verified_claims_keeps_the_unverified_wording_and_no_badges() -> None:
+    text = render_page(REPO, PAGE)
+    assert "second AI model" not in text
+    assert "⏳" not in text
+    assert "The links were checked automatically" in text
+
+
+def test_the_index_counts_confirmed_claims_once_pages_are_verified() -> None:
+    text = render_index(REPO, [VERIFIED])
+    assert "- [Verified](verified.md) (module, 4 claims, 1 confirmed)" in text
+    assert VERIFIER in text

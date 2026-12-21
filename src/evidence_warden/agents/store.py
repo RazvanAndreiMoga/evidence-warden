@@ -1,19 +1,25 @@
-"""Where a write is recorded: plans, pages, claims and runs (spec, scope 6 and 8)."""
+"""Where writes and verifications are recorded: plans, pages, claims, labels and runs.
 
-from collections.abc import Iterable
+Specs: m2-write (scope 6 and 8), m3-verify (scope 6 and 8).
+"""
+
+from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
 from typing import Protocol
 
 from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
 from evidence_warden.agents.planner import PageSpec
+from evidence_warden.agents.schemas import Citation
 from evidence_warden.agents.structured import ModelChoice, RunRecord
+from evidence_warden.agents.verifier import Verdict, VerifyClaim
 from evidence_warden.agents.writer import PageResult
 from evidence_warden.db.models import Claim, Page, Plan, Run
 
 
 class WriteStore(Protocol):
-    def record_run(self, write_id: str, repo_id: int | None, record: RunRecord) -> None: ...
+    def record_run(self, job_id: str, repo_id: int | None, record: RunRecord) -> None: ...
 
     def save_plan(
         self, repo_id: int | None, write_id: str, specs: list[PageSpec], prompt_version: str
@@ -34,34 +40,39 @@ def _require(repo_id: int | None) -> int:
     return repo_id
 
 
+def record_run(engine: Engine, job_id: str, repo_id: int | None, record: RunRecord) -> None:
+    """One `runs` row, in its own transaction, so it is kept whatever fails later."""
+    with Session(engine) as session, session.begin():
+        session.add(
+            Run(
+                job_id=job_id,
+                repo_id=repo_id,
+                kind=record.kind,
+                page_slug=record.page_slug,
+                model_alias=record.alias,
+                model=record.model,
+                effort=record.effort,
+                prompt_version=record.prompt_version,
+                tokens_in=record.tokens_in,
+                tokens_out=record.tokens_out,
+                cache_read_tokens=record.cache_read_tokens,
+                cache_write_tokens=record.cache_write_tokens,
+                cost_usd=record.cost_usd,
+                seconds=record.seconds,
+                langfuse_trace_id=record.trace_id,
+                ok=record.ok,
+            )
+        )
+
+
 class DbWriteStore:
     """Each call is its own short transaction, so runs are kept even when a page fails later."""
 
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
 
-    def record_run(self, write_id: str, repo_id: int | None, record: RunRecord) -> None:
-        with Session(self.engine) as session, session.begin():
-            session.add(
-                Run(
-                    write_id=write_id,
-                    repo_id=repo_id,
-                    kind=record.kind,
-                    page_slug=record.page_slug,
-                    model_alias=record.alias,
-                    model=record.model,
-                    effort=record.effort,
-                    prompt_version=record.prompt_version,
-                    tokens_in=record.tokens_in,
-                    tokens_out=record.tokens_out,
-                    cache_read_tokens=record.cache_read_tokens,
-                    cache_write_tokens=record.cache_write_tokens,
-                    cost_usd=record.cost_usd,
-                    seconds=record.seconds,
-                    langfuse_trace_id=record.trace_id,
-                    ok=record.ok,
-                )
-            )
+    def record_run(self, job_id: str, repo_id: int | None, record: RunRecord) -> None:
+        record_run(self.engine, job_id, repo_id, record)
 
     def save_plan(
         self, repo_id: int | None, write_id: str, specs: list[PageSpec], prompt_version: str
@@ -126,7 +137,7 @@ class DbWriteStore:
             )
             session.execute(
                 update(Run)
-                .where(Run.write_id == write_id, Run.page_slug == spec.slug)
+                .where(Run.job_id == write_id, Run.page_slug == spec.slug)
                 .values(page_id=page.id)
             )
 
@@ -137,3 +148,87 @@ class DbWriteStore:
                 delete(Page).where(Page.repo_id == _require(repo_id), Page.slug.not_in(list(keep)))
             )
             return int(getattr(result, "rowcount", 0) or 0)
+
+
+class DbVerifyStore:
+    """Reads the claims to verify and writes their labels (m3-verify, scope 1 and 6)."""
+
+    def __init__(self, engine: Engine) -> None:
+        self.engine = engine
+
+    def record_run(self, job_id: str, repo_id: int | None, record: RunRecord) -> None:
+        record_run(self.engine, job_id, repo_id, record)
+
+    def page_slugs(self, repo_id: int | None) -> list[str]:
+        with Session(self.engine) as session:
+            return list(
+                session.scalars(
+                    select(Page.slug).where(Page.repo_id == _require(repo_id)).order_by(Page.slug)
+                )
+            )
+
+    def claims_to_verify(
+        self, repo_id: int | None, pages: Sequence[str] | None = None
+    ) -> list[VerifyClaim]:
+        """The published claims (citations valid) of the repository's current pages."""
+        query = (
+            select(Claim.id, Claim.text, Claim.citations, Page.slug)
+            .join(Page, Claim.page_id == Page.id)
+            .where(Page.repo_id == _require(repo_id), Claim.citation_valid.is_(True))
+            .order_by(Page.position, Claim.position)
+        )
+        if pages is not None:
+            query = query.where(Page.slug.in_(list(pages)))
+        with Session(self.engine) as session:
+            return [
+                VerifyClaim(
+                    key=str(claim_id),
+                    text=text,
+                    citations=tuple(Citation.model_validate(c) for c in citations),
+                    page=slug,
+                )
+                for claim_id, text, citations, slug in session.execute(query)
+            ]
+
+    def save_verdicts(
+        self,
+        verify_id: str,
+        verdicts: Iterable[Verdict],
+        unverified: Iterable[str],
+        choice: ModelChoice,
+        prompt_version: str,
+    ) -> None:
+        """Set each verdict on its claim; clear the label of claims this run left unverified."""
+        now = datetime.now(UTC)
+        labelled = [
+            {
+                "id": int(v.key),
+                "status": v.label,
+                "reason": v.reason,
+                "verifier_model": choice.model,
+                "verifier_alias": choice.alias,
+                "verifier_effort": choice.effort,
+                "verifier_prompt_version": prompt_version,
+                "verify_id": verify_id,
+                "verified_at": now,
+            }
+            for v in verdicts
+        ]
+        cleared = [
+            {
+                "id": int(key),
+                "status": None,
+                "reason": None,
+                "verifier_model": None,
+                "verifier_alias": None,
+                "verifier_effort": None,
+                "verifier_prompt_version": None,
+                "verify_id": None,
+                "verified_at": None,
+            }
+            for key in unverified
+        ]
+        with Session(self.engine) as session, session.begin():
+            for rows in (labelled, cleared):
+                if rows:
+                    session.execute(update(Claim), rows)

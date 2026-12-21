@@ -1,4 +1,4 @@
-"""Structured outputs of the planner and the writer (spec: docs/specs/m2-write.md).
+"""Structured outputs of the planner, writer, verifier and alterer (specs: m2-write, m3-verify).
 
 The schemas avoid features that some providers' structured outputs reject: every field is
 required, extra fields are forbidden, there are no numeric or length constraints (the code
@@ -13,6 +13,7 @@ PageKind = Literal[
     "overview", "architecture", "module", "flow", "configuration", "extension", "testing"
 ]
 ClaimKind = Literal["purpose", "behavior", "structure", "configuration", "usage"]
+Label = Literal["confirmed", "plausible", "unverifiable", "contradicted"]
 
 PAGE_KINDS: tuple[PageKind, ...] = (
     "overview",
@@ -23,6 +24,8 @@ PAGE_KINDS: tuple[PageKind, ...] = (
     "extension",
     "testing",
 )
+
+LABELS: tuple[Label, ...] = ("confirmed", "plausible", "unverifiable", "contradicted")
 
 
 class _Strict(BaseModel):
@@ -81,3 +84,22 @@ class WriterOutput(_Strict):
     repaired: list[RepairedClaim]
     dropped: list[str]
     """Ids of claims the excerpts cannot support."""
+
+
+class ClaimLabel(_Strict):
+    id: str
+    """The claim's id within the batch: `c1`, `c2`, …"""
+    label: Label
+    reason: str
+    """One sentence naming the lines that decide."""
+
+
+class VerifierOutput(_Strict):
+    labels: list[ClaimLabel]
+
+
+class AlteredClaim(_Strict):
+    text: str
+    """The claim with exactly one checkable detail made false."""
+    change: str
+    """What was changed, for the record; never shown to the labeller."""

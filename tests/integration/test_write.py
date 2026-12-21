@@ -188,7 +188,7 @@ def test_write_stores_the_plan_pages_claims_and_runs(engine: Engine, first: Writ
         ]
         assert claims[1].check_errors[0]["check"] == "path"
         assert claims[0].citations == [{"path": "src/demo/core.py", "start": 20, "end": 22}]
-        runs = session.scalars(select(Run).where(Run.write_id == first.write_id)).all()
+        runs = session.scalars(select(Run).where(Run.job_id == first.write_id)).all()
         kinds = sorted(r.kind for r in runs)
         assert kinds == ["draft"] * 4 + ["plan"] + ["repair"] * 8
         assert all(r.page_id is not None for r in runs if r.kind != "plan")
@@ -205,18 +205,20 @@ def test_writing_again_replaces_pages_but_keeps_runs(
     assert count(engine, Page, Page.write_id == second.write_id) == 4
     assert count(engine, Claim) == 8
     assert count(engine, Run) == runs_before + 13
-    assert count(engine, Run, Run.write_id == first.write_id) == 13
-    assert count(engine, Run, Run.write_id == first.write_id, Run.page_id.is_not(None)) == 0
+    assert count(engine, Run, Run.job_id == first.write_id) == 13
+    assert count(engine, Run, Run.job_id == first.write_id, Run.page_id.is_not(None)) == 0
 
     report = cost_report(engine, "acme/demo")
-    by_write = {w.write_id: w for w in report.writes}
+    by_write = {j.job_id: j for j in report.jobs}
     assert by_write[first.write_id].cost_usd == pytest.approx(13 * COST)
-    assert by_write[first.write_id].live_pages == 0
-    assert by_write[second.write_id].live_pages == 4
+    assert by_write[first.write_id].live == 0
+    assert by_write[second.write_id].live == 4
     assert (by_write[second.write_id].calls, by_write[second.write_id].failed_calls) == (13, 0)
     assert by_write[second.write_id].aliases == "cheap"
-    assert report.live_usd == pytest.approx(13 * COST)
-    assert report.total_usd == pytest.approx(sum(w.cost_usd for w in report.writes))
+    assert report.live_write_usd == pytest.approx(13 * COST)
+    assert report.live_verify_usd == 0
+    assert report.total_usd == pytest.approx(sum(j.cost_usd for j in report.jobs))
+    assert {j.kind for j in report.jobs} == {"write"}
 
 
 def test_pages_rewrites_only_the_named_pages_from_the_stored_plan(

@@ -14,8 +14,8 @@ class MemoryWriteStore:
         self.pages: dict[str, tuple[str, PageResult]] = {}
         self.pruned: list[str] = []
 
-    def record_run(self, write_id: str, repo_id: int | None, record: RunRecord) -> None:
-        self.runs.append((write_id, record))
+    def record_run(self, job_id: str, repo_id: int | None, record: RunRecord) -> None:
+        self.runs.append((job_id, record))
 
     def save_plan(
         self, repo_id: int | None, write_id: str, specs: list[PageSpec], prompt_version: str
