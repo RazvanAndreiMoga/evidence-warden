@@ -70,8 +70,9 @@ A second model, from another family than the writer, checks every published clai
     - **Contradicted as the positive class:** the verifier's precision and recall, and the count of claims the owner calls contradicted that the verifier confirmed: the errors that would publish a false sentence with a ✅.
     - **Altered claims:** the share the verifier labels contradicted, among those the owner labels contradicted.
     - **Per repository:** the same counts, and kappa where every label occurs.
-    - **Stability:** for page items whose claim is still stored with a label, the agreement between this run and the stored label (batches differ between the two runs).
+    - **Against the full verification:** for page items whose claim is still stored with a label from `warden verify` (the label the pages show), the agreement and kappa of that label with the owner's and with this run's, and how many of them it labels contradicted that the owner accepts. The batches differ: `warden verify` batches a claim with every published claim citing the same file, a calibration run only with the other items that do.
     - The verifier's labels go to `evals/reports/calibration/<alias>-<effort>.jsonl` and the report to `evals/reports/calibration.md`, with the alias, model, effort, prompt version, date, counts and cost. Runs are recorded with kind `calibrate` (and `alter` for building the set).
+    - **Rebuilding the report** (`warden calibration report [--alias …] [--effort …]`): the same report from a run's saved labels and the `runs` rows of the newest `calibrate` job for that alias and effort, with no model call. It is used after the owner changes labels or after a new `warden verify`.
 
 12. **Effort** (ADR-0001, rule 5). After the owner has labelled, the calibration run is made at `low` and at `medium` (and at `high` if those two differ). The effort with the best kappa for its cost becomes the default of `warden verify`, and the full verification runs at it. A first probe through OpenRouter (21 December) returned no reasoning tokens at `medium` or `high`, so effort may change nothing for this model; the calibration runs settle it.
 
@@ -82,6 +83,7 @@ A second model, from another family than the writer, checks every published clai
     - `warden calibration build [--seed N] [--per-repo 40] [--altered 10]`
     - `warden calibration label`
     - `warden calibration run [--alias verifier|cheap] [--effort …] [--concurrency N]`
+    - `warden calibration report [--alias verifier|cheap] [--effort …]`
 
 **Out of scope:** the drift check (re-verifying claims whose lines changed: SHOULD in the plan); the web page badges (M7); the judge and its calibration on Ask answers (M5).
 
@@ -115,6 +117,7 @@ Per page: claims verified, and counts per label. Then totals per label, claims l
 - **The calibration set's commit is not the indexed commit:** an error, since the excerpts would be wrong.
 - **The labeller is interrupted:** every label given so far is already saved.
 - **A label occurs in neither the owner's nor the verifier's labels:** its row and column are still shown; kappa is computed over the labels that occur.
+- **`calibration report` without a saved run:** an error naming the `calibration run` command to use. If a later run for the same alias and effort stopped before saving its labels, the cost line comes from that newer job.
 - **Sampling parameters:** never sent.
 
 ## Acceptance tests
@@ -127,9 +130,9 @@ Per page: claims verified, and counts per label. Then totals per label, claims l
 | C4 | Rendering: contradicted claims left out; badges per status, ⏳ for unverified; the label names the verifier when any claim is verified; the index counts confirmed claims | `tests/unit/test_render.py` |
 | C5 | Calibration set: deterministic for a seed; 40 + 10 per repository; altered claims differ from their sources, pass the checks, and their sources are not among the page claims; failed alterations fall through to the next claim | `tests/unit/test_calibration.py` |
 | C6 | Labeller with scripted keys: labels saved at once; note, back, skip and quit; resumes at the first unlabelled item; never prints origin, change or source | `tests/unit/test_calibration.py` |
-| C7 | Metrics: confusion matrix; kappa on a textbook example (0.4); bootstrap interval reproducible for a seed; precision and recall of contradicted; altered catch rate | `tests/unit/test_metrics.py` |
-| C8 | Against the Compose Postgres, with a fake model: migration 0003 matches the models; `verify` stores labels and runs; rewriting a page leaves its new claims unverified; `costs` lists the verification | `tests/integration/test_verify.py` |
-| C9 | `warden verify --help` and the `calibration` commands' help; `verify` on a repository without pages fails before any model call; `--alias cheap` prints the family warning | `tests/unit/test_cli.py` |
+| C7 | Metrics: confusion matrix; kappa on a textbook example (0.4); bootstrap interval reproducible for a seed; precision and recall of contradicted; altered catch rate; the comparison with the full verification; saved labels round trip | `tests/unit/test_metrics.py`, `tests/unit/test_calibration.py` |
+| C8 | Against the Compose Postgres, with a fake model: migration 0003 matches the models; `verify` stores labels and runs; rewriting a page leaves its new claims unverified; `costs` lists the verification; `calibration report` rebuilds a run from the newest job | `tests/integration/test_verify.py` |
+| C9 | `warden verify --help` and the `calibration` commands' help; `verify` on a repository without pages fails before any model call; `--alias cheap` prints the family warning; `calibration report` without a saved run fails without a model call | `tests/unit/test_cli.py` |
 | C10 | **Verifier probe** (manual, live, < $0.01): structured output and cost reporting through OpenRouter | manual |
 | C11 | **Effort tuning** (manual, live): calibration runs at two or three efforts on the labelled set; table in this spec | manual |
 | C12 | **Milestone done-when** (manual, live; cost approved by the owner first): all three repositories verified; kappa, its interval and the confusion matrix in `evals/reports/calibration.md` and this spec | manual |
@@ -178,14 +181,25 @@ A development run of `warden calibration run --alias cheap` (no owner labels yet
 | fastapi/fastapi | 15 | 444 | 352 | 66 | 0 | 26 | 79 | $0.663 |
 | **Total** | 44 | 1,204 | 968 (80.4%) | 174 (14.5%) | 0 | 62 (5.1%) | 176 | **$1.55** (€1.43) |
 
-**Kappa and confusion matrix** (`evals/reports/calibration.md`, the run after the full verification): kappa **0.77** (95% CI 0.66 to 0.87), agreement 0.90, above the plan's 0.6, so the verifier keeps GPT-6.2 Sol (ADR-0001).
+**Kappa and confusion matrix** (`evals/reports/calibration.md`, the run after the full verification): kappa **0.77** (95% CI 0.66 to 0.87), agreement 0.90, above the 0.6 target, so the verifier keeps GPT-6.2 Sol (ADR-0001).
 - Contradicted: precision 0.97, recall 1.00. All 30 altered claims were caught, and no claim the owner calls contradicted was labelled confirmed.
 - By repository: httpx 0.87, fastapi 0.77, python-dotenv 0.69.
 - On the 120 page claims alone, agreement is 0.88 but kappa only 0.36: almost all of them are confirmed, so chance agreement is high. 14 of the 15 disagreements are confirmed against plausible. The overall kappa rests mostly on the contradicted claims.
-- Three runs at `medium` and `low` gave kappas of 0.81, 0.80 and 0.77. The last run cost $0.14 instead of $0.26, because 76% of its input tokens were read from OpenAI's automatic prompt cache (the same prompts as the earlier `medium` run).
+- The three calibration runs gave kappas of 0.81 (`low`), 0.80 and 0.77 (both `medium`). The last run cost $0.14 instead of $0.26, because 76% of its input tokens were read from OpenAI's automatic prompt cache (the same prompts as the earlier `medium` run).
 
-**Calibration conditions differ a little from a full run.** In `warden verify`, a batch holds up to 12 claims whose first citation is in the same file, from any page, so a claim is shown together with the lines its neighbours cite. In the calibration set, few claims share a file. On the 120 page items, the full run's labels agree with the owner's 0.87 of the time (kappa 0.39) and with the last calibration run's 0.93. The full run labelled 3 of the 120 contradicted (2.5%), all accepted by the owner; the calibration runs labelled 1. Across all published claims, the full run left out 5.1%. A sample of 8 of the 62 had specific reasons pointing at a line: most are real errors in the pages (`_build_auth` returns `None` instead of raising; the digest client nonce is `bytes`, not a string), and a few are strict readings of a sentence that generalises.
+**The labels the pages show** (the report's last section). On the 120 page items, the full run's labels agree with the owner's 0.87 of the time (kappa 0.39) and with the last calibration run's 0.93 (kappa 0.75). The full run labelled 3 of the 120 contradicted, all 3 accepted by the owner. The calibration runs labelled 3 (`low`), 1 and 1 (`medium`).
+- The difference is borderline sentences, not batching. In both items where the full run and the last calibration run disagree, the two reasons cite the same lines and reach a different label:
+  - fastapi's `middleware` "docstring says only `http` is supported": the text is in the parameter's `Doc` annotation, not the docstring. Plausible in calibration, contradicted in the full run.
+  - httpx's digest client nonce "is a 16-character hex string": it is returned as `bytes`. Confirmed in calibration, contradicted in the full run.
+- The third item is a real error that both runs caught and the owner labelled plausible: fastapi's `handle` "otherwise defers to the parent implementation", but a matching context with a method that isn't allowed gets a 405.
+- **The contradicted rate:** 5.1% of published claims (python-dotenv 3.5%, httpx 5.3%, fastapi 5.9%). In a sample of 8 of the 62, every reason points at a line, and about half are real errors in the pages (for example, the page says `_build_auth` raises `TypeError` for anything it doesn't handle, but it returns `None` when given `None`). The other half are strict readings of a sentence that generalises or names the wrong kind of thing. So the writer's real error rate is probably nearer 2.5%, against an accuracy target of at most 2% contradicted.
 
 **Nobody used `unverifiable`:** not the verifier on 1,354 claims, and not the owner on 150. M2's citation checks already drop claims whose cited lines lack the names they mention, so a claim the lines don't fully prove is labelled plausible instead.
 
 **Cost of M3:** the fastapi pages $1.92; verifier probes $0.0075; calibration runs $0.66; full verification $1.55; `cheap` about $0.05. About **$4.19** (€3.86) in total.
+
+### Left for M5
+
+- **Rewrite instead of dropping.** A contradicted sentence is now left off its page. In M5, the writer will rewrite it from the verifier's reason and the same cited lines, and the rewrite is verified again. That keeps the content when the sentence was only imprecise. The goal is the accuracy target: at most 2% of claims contradicted, against 5.1% now.
+- **Test `unverifiable`.** Neither the verifier nor the owner used it. A later calibration set can add real claims cited against the wrong lines, made without a model, which the verifier should label unverifiable.
+- **Calibrate on natural errors.** The owner's labels found no contradicted claim among the 120 page claims, so the 30 planted errors carry the kappa: a verifier that labelled every page claim confirmed and caught every planted error would score 0.84. A fresh labelled set from the pages, once the rewrite step exists, measures the verifier on the writer's own mistakes. It must not reuse these 150 items, which any prompt change would be tuned against.
