@@ -193,8 +193,12 @@ def write(
         WriterAlias, typer.Option("--alias", help="Model alias that plans and writes")
     ] = WriterAlias.WRITER,
     effort: Annotated[
-        Effort, typer.Option("--effort", help="Reasoning effort, sent explicitly (ADR-0001)")
-    ] = Effort.MEDIUM,
+        Effort,
+        typer.Option(
+            "--effort",
+            help="Reasoning effort, always sent; high was measured for writer (ADR-0001)",
+        ),
+    ] = Effort.HIGH,
     pages: Annotated[
         str | None,
         typer.Option(

@@ -81,7 +81,7 @@ Write documentation pages for an indexed repository in which every sentence is a
 9. **Agents.** The plan → pages flow and the per-page draft → check → repair loop are LangGraph graphs. Their nodes are plain functions that are tested on their own. Model calls go through `evidence_warden.llm` only.
 10. **Prompts** live in `agents/prompts/*.md`. Their version is the first 12 hex characters of the file's sha256, recorded on every run and page.
 11. **CLI.**
-    - `warden write <repo> [--alias writer|cheap|open] [--effort low|medium|high] [--pages slug,…] [--plan-only] [--concurrency N]`
+    - `warden write <repo> [--alias writer|cheap|open] [--effort low|medium|high] [--pages slug,…] [--plan-only] [--concurrency N]`; `--effort` defaults to `high`, the value C10 chose for `writer`
     - `warden render <repo> [--out DIR]`
     - `warden costs <repo>`
 12. **Effort comparison** (ADR-0001, rule 5). Before the full runs, `writer` drafts the same three python-dotenv pages at `medium` and at `high`. The comparison table (raw validity, claims, tokens, cost, time), together with the owner's reading of both versions, sets the effort for the full runs.
@@ -166,8 +166,19 @@ Three python-dotenv pages (`main-api-module`, `overview`, `loading-a-env-file-at
 | medium | 65 | 97% | 94% | 97% | 7,255 | $0.138 | 52 s |
 | high | 69 | 99% | 97% | 100% | 7,541 | $0.136 | 50 s |
 
-Both versions are rendered in `data/compare/medium/` and `data/compare/high/` (not in git). The owner's reading and the chosen effort: pending.
+Both versions are rendered in `data/compare/medium/` and `data/compare/high/` (not in git). The owner chose `high` (21 December): same cost, slightly more valid at draft. It is now the default of `warden write` (ADR-0001, rule 5).
 
 ### C11: milestone done-when
 
-Pending the owner's approval of the cost.
+`writer` (Sonnet 5.5) at `high`, concurrency 3, 21 December; the owner approved about $2.40 (at most $4) beforehand. Each repository got a new plan and every page; no page failed. Pages are rendered in `data/pages/` (not in git).
+
+| Repository | Pages | Claims drafted | Location valid at draft | Fully valid at draft | Published | Cost (writes behind the published pages) | Time |
+|---|---|---|---|---|---|---|---|
+| python-dotenv | 11 | 257 | 96.9% | 91.4% | 254 (98.8%) | **$0.563** (€0.52), 22 calls | 2 min 10 s |
+| httpx | 18 | 507 | 96.8% | 92.1% | 506 (99.8%) | **$2.138** (€1.97), 41 calls in two writes | 3 min 3 s + 1 min 24 s |
+
+- **Raw validity at draft** is the share of drafted claims that passed the checks before any repair. Of 764 drafted claims, 62 failed at draft. The failed checks were `grounding` 49 times (a backticked name not in or around the cited lines), `count` 14 (more than three citations, mostly on architecture pages) and `span` 10. Repairs fixed 58 of them; the other 4 are stored unpublished, and none was dropped.
+- **httpx took two writes.** The first full run ($1.582) drafted past the 30-claim limit on 10 of 18 pages, and the cut took the end of each over-limit draft, so whole sections went missing: the models page drafted 61 claims and lost everything after its first 30, cookies and streaming included. The draft task now states the limit, and the cut takes claims from each section in turn (scope 3). The five pages that had lost 7 or more claims were rewritten ($0.556): their claims past the limit fell from 71 to 16, and no section was lost. Five other httpx pages and one python-dotenv page still carry first-run cuts of 1–3 claims from their last section. A single httpx run with the new prompt would cost about $1.53.
+- **Tokens:** the first httpx run read 638K input tokens, 293K of them from the cache, and wrote 70K output tokens. Repairs read each page's cached excerpts.
+- **Cost per page:** about $0.05 on python-dotenv and $0.09 on httpx (first run), whose pages read more code.
+- **Spend in this milestone:** about $2.70 for C11 and $0.22 for C10 on `writer`; about $0.10 on `cheap`.

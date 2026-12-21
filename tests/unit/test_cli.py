@@ -126,6 +126,11 @@ def test_m2_commands_have_help(command: str, options: list[str]) -> None:
         assert option in text
 
 
+def test_write_defaults_to_the_effort_measured_for_writer() -> None:
+    text = plain(runner.invoke(cli.app, ["write", "--help"]).output)
+    assert "[default: high]" in text
+
+
 def test_write_only_offers_writer_aliases_and_efforts() -> None:
     text = plain(runner.invoke(cli.app, ["write", "--help"]).output)
     for word in ("writer", "cheap", "open", "low", "medium", "high"):
