@@ -1,24 +1,60 @@
 """The `warden` command line. Commands arrive milestone by milestone."""
 
+import io
+import sys
+import uuid
+from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
+import click
 import httpx
 import typer
-from sqlalchemy import Engine
+from rich.console import Console
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
 
 from evidence_warden import llm
-from evidence_warden.agents.context import SearchFn, SearchHit, load_repo_view
+from evidence_warden.agents.context import RepoView, SearchFn, SearchHit, load_repo_view
 from evidence_warden.agents.pipeline import WriteReport, write_repository
-from evidence_warden.agents.store import DbVerifyStore, DbWriteStore
-from evidence_warden.agents.structured import ModelChoice
+from evidence_warden.agents.schemas import AlteredClaim
+from evidence_warden.agents.store import DbVerifyStore, DbWriteStore, record_run
+from evidence_warden.agents.structured import ModelChoice, RunRecord
 from evidence_warden.agents.verifier import (
+    VerifyClaim,
     VerifyError,
     VerifyReport,
     verify_repository,
 )
+from evidence_warden.calibration.alter import Alterer
+from evidence_warden.calibration.dataset import (
+    ALTERED,
+    DEFAULT_SEED,
+    LABELS_PATH,
+    PER_REPO,
+    SET_PATH,
+    CalibrationError,
+    Item,
+    RepoSource,
+    build_set,
+    read_items,
+    read_labels,
+    write_items,
+)
+from evidence_warden.calibration.labeller import Labeller
+from evidence_warden.calibration.metrics import agreement, bootstrap_kappa, kappa
+from evidence_warden.calibration.run import LABELS_DIR as CALIBRATION_LABELS_DIR
+from evidence_warden.calibration.run import (
+    REPORT_PATH,
+    CalibrationReport,
+    fmt,
+    run_calibration,
+    stored_labels,
+    write_verdicts,
+)
 from evidence_warden.config import Settings, get_settings
+from evidence_warden.db.models import Page, Repo
 from evidence_warden.db.session import get_engine, require_schema, upgrade
 from evidence_warden.doctor import run_doctor
 from evidence_warden.index.embed import CachedEmbedder
@@ -373,6 +409,178 @@ def _print_verify_report(report: VerifyReport, choice: ModelChoice, usd_per_eur:
         f"  {result.batches} batches, {len(result.records)} calls, "
         f"${result.cost_usd:.4f} (EUR {to_eur(result.cost_usd, usd_per_eur):.4f})"
     )
+
+
+calibration_app = typer.Typer(
+    help="Calibrate the verifier against the owner's labels (spec: docs/specs/m3-verify.md).",
+    no_args_is_help=True,
+)
+app.add_typer(calibration_app, name="calibration")
+
+
+def _views_for(engine: Engine, items: Sequence[Item]) -> dict[str, RepoView]:
+    views: dict[str, RepoView] = {}
+    for item in items:
+        if item.repo not in views:
+            views[item.repo] = load_repo_view(engine, item.repo)
+        if views[item.repo].commit != item.commit:
+            raise CalibrationError(
+                f"{item.id} is from {item.repo} @ {item.commit[:12]}, but the index has "
+                f"{views[item.repo].commit[:12]}"
+            )
+    return views
+
+
+def _repos_with_pages(engine: Engine) -> list[str]:
+    with Session(engine) as session:
+        return sorted(
+            session.scalars(select(Repo.name).join(Page, Page.repo_id == Repo.id).distinct())
+        )
+
+
+@calibration_app.command("build")
+def calibration_build(
+    repos: Annotated[
+        list[str] | None,
+        typer.Argument(help="Repositories to sample (default: every repository with pages)"),
+    ] = None,
+    seed: Annotated[int, typer.Option("--seed", help="Seed for sampling and order")] = (
+        DEFAULT_SEED
+    ),
+    per_repo: Annotated[
+        int, typer.Option("--per-repo", min=1, help="Page claims per repository")
+    ] = PER_REPO,
+    altered: Annotated[
+        int, typer.Option("--altered", min=0, help="Altered claims per repository")
+    ] = ALTERED,
+    effort: Annotated[
+        Effort, typer.Option("--effort", help="Effort of the `cheap` model that alters claims")
+    ] = Effort.MEDIUM,
+) -> None:
+    """Sample the claims the owner will label, and make some of them false in one detail."""
+    settings = get_settings()
+    engine = get_engine(settings)
+    if SET_PATH.exists():
+        typer.echo(
+            f"build failed: {SET_PATH} exists; the labels refer to its ids, so delete it "
+            "yourself to build a new set",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    try:
+        require_schema(engine)
+        names = repos or _repos_with_pages(engine)
+        store = DbVerifyStore(engine)
+        sources = []
+        for name in names:
+            view = load_repo_view(engine, name)
+            sources.append(RepoSource(view, store.claims_to_verify(view.repo_id)))
+        job_id = uuid.uuid4().hex
+        records: list[RunRecord] = []
+        views = {source.view.name: source.view for source in sources}
+
+        def sink(record: RunRecord) -> None:
+            records.append(record)
+
+        choice = ModelChoice("cheap", llm.alias_model("cheap", settings=settings), effort.value)
+        alterer = Alterer(choice, sink)
+
+        def alter(view: RepoView, claim: VerifyClaim) -> AlteredClaim:
+            before = len(records)
+            try:
+                return alterer(view, claim)
+            finally:
+                for record in records[before:]:
+                    record_run(engine, job_id, views[view.name].repo_id, record)
+
+        items = build_set(sources, alter, seed=seed, per_repo=per_repo, altered=altered)
+    except (SearchError, CalibrationError) as exc:
+        typer.echo(f"build failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    write_items(SET_PATH, items)
+    cost = sum(r.cost_usd for r in records)
+    typer.echo(
+        f"{len(items)} items from {len(sources)} repositories (seed {seed}) in {SET_PATH}; "
+        f"altering cost ${cost:.4f} in {len(records)} calls"
+    )
+
+
+@calibration_app.command("label")
+def calibration_label() -> None:
+    """Label the calibration set, one claim at a time; resumes where you stopped."""
+    engine = get_engine(get_settings())
+    try:
+        require_schema(engine)
+        items = read_items(SET_PATH)
+        views = _views_for(engine, items)
+    except (SearchError, CalibrationError) as exc:
+        typer.echo(f"label failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # Code and claims may hold characters a Windows code page cannot show: replace them
+        # rather than crash in the middle of a labelling session.
+        sys.stdout.reconfigure(errors="replace")
+    labeller = Labeller(
+        items,
+        views,
+        LABELS_PATH,
+        Console(highlight=False),
+        read_key=click.getchar,
+        read_line=lambda prompt: str(typer.prompt(prompt, default="", show_default=False)),
+    )
+    try:
+        labeller.run()
+    except KeyboardInterrupt:
+        typer.echo(f"\nstopped; every label so far is saved in {LABELS_PATH}")
+
+
+@calibration_app.command("run")
+def calibration_run(
+    alias: Annotated[
+        VerifierAlias, typer.Option("--alias", help="Model alias that labels the claims")
+    ] = VerifierAlias.VERIFIER,
+    effort: Annotated[Effort, typer.Option("--effort", help="Reasoning effort")] = Effort.MEDIUM,
+    concurrency: Annotated[
+        int, typer.Option("--concurrency", min=1, max=8, help="Batches checked at the same time")
+    ] = 4,
+) -> None:
+    """Verify the calibration set and compare with the owner's labels (kappa, confusion)."""
+    settings = get_settings()
+    engine = get_engine(settings)
+    try:
+        require_schema(engine)
+        items = read_items(SET_PATH)
+        labels = read_labels(LABELS_PATH)
+        views = _views_for(engine, items)
+    except (SearchError, CalibrationError) as exc:
+        typer.echo(f"calibration failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    if alias is VerifierAlias.CHEAP:
+        typer.echo(FAMILY_WARNING, err=True)
+    if not labels:
+        typer.echo(f"warning: {LABELS_PATH} has no labels yet; the report will be empty", err=True)
+    job_id = uuid.uuid4().hex
+
+    def sink(repo: str, record: RunRecord) -> None:
+        record_run(engine, job_id, views[repo].repo_id, record)
+
+    choice = ModelChoice(alias.value, llm.alias_model(alias.value, settings=settings), effort.value)
+    run = run_calibration(items, views, choice=choice, sink=sink, concurrency=concurrency)
+    report = CalibrationReport(run, items, labels, stored_labels(engine, items))
+    write_verdicts(CALIBRATION_LABELS_DIR / f"{alias.value}-{effort.value}.jsonl", run)
+    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    REPORT_PATH.write_bytes(report.markdown().encode("utf-8"))
+    pairs = report.pairs()
+    low, high = bootstrap_kappa(pairs)
+    typer.echo(
+        f"calibration {job_id} ({choice.alias}: {choice.model}, effort {choice.effort}): "
+        f"{len(pairs)} pairs, kappa {fmt(kappa(pairs))} (95% CI {fmt(low)} to {fmt(high)}), "
+        f"agreement {fmt(agreement(pairs))}; {len(run.missing)} unverified; "
+        f"${run.cost_usd:.4f} (EUR {to_eur(run.cost_usd, settings.usd_per_eur):.4f})"
+    )
+    typer.echo(f"report: {REPORT_PATH}")
+    if run.missing:
+        raise typer.Exit(code=1)
 
 
 @app.command()

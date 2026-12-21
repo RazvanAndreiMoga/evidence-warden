@@ -1,6 +1,7 @@
 """Spec A7: the `warden` command line."""
 
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -215,3 +216,77 @@ def test_write_reports_pages_and_totals_and_fails_when_a_page_failed(
     assert "broken" in text
     assert "FAILED RuntimeError: boom  $0.2500" in text
     assert "total $0.7500 (EUR 0.6909) in 2 calls" in text
+
+
+# ------------------------------------------------------------------------------- M3 (C9)
+
+
+@pytest.mark.parametrize(
+    ("command", "options"),
+    [
+        (["verify"], ["--alias", "--effort", "--pages", "--concurrency"]),
+        (["calibration", "build"], ["--seed", "--per-repo", "--altered", "--effort"]),
+        (["calibration", "label"], []),
+        (["calibration", "run"], ["--alias", "--effort", "--concurrency"]),
+    ],
+)
+def test_m3_commands_have_help(command: list[str], options: list[str]) -> None:
+    result = runner.invoke(cli.app, [*command, "--help"])
+    assert result.exit_code == 0
+    text = plain(result.output)
+    for option in options:
+        assert option in text
+
+
+def test_verify_offers_only_the_verifier_and_cheap() -> None:
+    result = runner.invoke(cli.app, ["verify", "a/b", "--alias", "writer"])
+    assert result.exit_code != 0
+
+
+class _NoPages:
+    def __init__(self, *_: object) -> None:
+        pass
+
+    def page_slugs(self, repo_id: int | None) -> list[str]:
+        return []
+
+
+def _no_model_calls(*_: object, **__: object) -> None:
+    raise AssertionError("a model was called")
+
+
+def test_verify_without_pages_fails_before_any_model_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli, "require_schema", lambda *_: None)
+    monkeypatch.setattr(cli, "load_repo_view", lambda *_: SimpleNamespace(name="a/b", repo_id=1))
+    monkeypatch.setattr(cli, "DbVerifyStore", _NoPages)
+    monkeypatch.setattr(cli, "verify_repository", _no_model_calls)
+    monkeypatch.setattr(llm, "alias_model", _no_model_calls)
+    monkeypatch.setattr(llm, "complete", _no_model_calls)
+    result = runner.invoke(cli.app, ["verify", "a/b"])
+    assert result.exit_code == 1
+    assert "verify failed: VerifyError: a/b has no pages" in plain(result.output)
+    assert "Traceback" not in result.output
+
+
+def test_verify_with_cheap_prints_the_family_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli, "require_schema", lambda *_: None)
+    monkeypatch.setattr(cli, "load_repo_view", lambda *_: SimpleNamespace(name="a/b", repo_id=1))
+    monkeypatch.setattr(cli, "DbVerifyStore", _NoPages)
+    result = runner.invoke(cli.app, ["verify", "a/b", "--alias", "cheap"])
+    assert "from the writer's model family" in plain(result.output)
+
+
+def test_calibration_build_refuses_to_replace_an_existing_set(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    existing = tmp_path / "set.jsonl"
+    existing.write_text("{}\n")
+    monkeypatch.setattr(cli, "SET_PATH", existing)
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(llm, "complete", _no_model_calls)
+    result = runner.invoke(cli.app, ["calibration", "build"])
+    assert result.exit_code == 1
+    assert "delete it yourself" in plain(result.output)
+    assert existing.read_text() == "{}\n"

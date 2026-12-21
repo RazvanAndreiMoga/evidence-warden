@@ -6,6 +6,16 @@ Format: **date: what happened.** Why it happened, and what was done about it.
 
 ---
 
+## 2026-12-21 (M3)
+
+- **OpenRouter was almost out of credit, and the error said otherwise.** The first verifier probe failed with HTTP 402: OpenRouter checks `max_tokens` against the balance before the call ("You requested up to 4000 tokens, but can only afford 3985"). The proxy retried it twice although it cannot succeed, and LiteLLM's error mapping then raised its own `TypeError` (`APIError.__init__() missing … 'status_code'`), which buried the real message. The probes ran with a smaller `max_tokens`; the full runs wait for a top-up.
+- **A vague prompt got a valid, empty answer.** With the system prompt "Label each claim against the code lines it cites", GPT-6.2 Sol returned `{"labels": []}`, which the schema allows. Asking for one entry per claim id fixed it. The verifier also gives claims left without a label one more call of their own.
+- **No reasoning tokens at any effort.** `reasoning_effort` at `medium` and `high`, and OpenRouter's own `reasoning.effort`, all gave 0 reasoning tokens on the probes, and the cost matched the visible output. The calibration runs measure whether effort changes the labels at all.
+- **fastapi pages, written for M3:** 15 pages, 444 claims, 93.5% location-valid and 86.0% fully valid at draft, all published after repair, $1.92. The new cut handled 35 claims past the limit without losing a section.
+- **Showing only the cited lines makes some true claims "plausible".** On `cheap`, 4 of 24 python-dotenv parser claims were plausible because they depend on a regular expression or a decoding function that the cited lines only call. That is the label working as defined: the citations don't prove those claims on their own.
+- **The labeller broke twice on Windows before anyone used it.** Rich printed the `⋮` gap mark into a stream with the cp1252 code page and crashed. Separately, it read `[n]`, `[b]`, `[s]` and `[q]` in the key help as markup tags and silently dropped them. The gap mark now falls back to `...`, the terminal replaces characters it can't show, and the help line is escaped. Both were found by rendering one real item before handing the tool over.
+- **Calibration set:** 150 items; `cheap` altered 30 claims in 32 calls ($0.014). On a development run, `cheap` labelled 28 of the 30 altered claims contradicted and 1 of the 120 page claims, so the alterations are detectable without being obvious. These are development numbers: `cheap` is from the writer's family.
+
 ## 2026-12-21 (M2)
 
 - **The output schema is part of the cached prompt.** Repairs were meant to re-read the draft's repository excerpts from the prompt cache, but the first draft → repair hop read 0 cached tokens, while repair → repair read 8,131 (about 100 fewer than the draft had cached). A three-call probe settled it: the same messages with the draft schema, then the repair schema, then the draft schema again read 0, 0 and 4,289 cached tokens. The provider sends the structured-output schema ahead of the prompt, so a different schema is a different prefix. Drafts and repairs now share one schema (`WriterOutput`), and every repair reads the draft's full cache entry.
