@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     langfuse_public_key: str = ""
     langfuse_secret_key: SecretStr = SecretStr("")
     langfuse_host: str = "https://cloud.langfuse.com"
+    usd_per_eur: float = 1.0855
+    """For cost reports: providers bill in USD. ECB reference rate of 10 December 2026."""
 
 
 @lru_cache(maxsize=1)

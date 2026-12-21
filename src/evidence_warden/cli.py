@@ -1,5 +1,6 @@
 """The `warden` command line. Commands arrive milestone by milestone."""
 
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -8,6 +9,10 @@ import typer
 from sqlalchemy import Engine
 
 from evidence_warden import llm
+from evidence_warden.agents.context import SearchFn, SearchHit, load_repo_view
+from evidence_warden.agents.pipeline import WriteReport, write_repository
+from evidence_warden.agents.store import DbWriteStore
+from evidence_warden.agents.structured import ModelChoice
 from evidence_warden.config import Settings, get_settings
 from evidence_warden.db.session import get_engine, require_schema, upgrade
 from evidence_warden.doctor import run_doctor
@@ -16,6 +21,8 @@ from evidence_warden.index.pipeline import index_repository
 from evidence_warden.index.search import SearchError
 from evidence_warden.index.search import search as run_search
 from evidence_warden.index.store import DbEmbeddingStore
+from evidence_warden.obs.costs import cost_report, to_eur
+from evidence_warden.render import DEFAULT_OUT, load_pages, write_pages
 
 app = typer.Typer(
     help="EvidenceWarden: documentation where every claim cites the code that proves it.",
@@ -150,3 +157,185 @@ def search(
                 f"  #{rel.from_rank} {rel.relation:<6} {rel.qualname}  "
                 f"{rel.path}:{rel.start_line}-{rel.end_line}"
             )
+
+
+class WriterAlias(StrEnum):
+    WRITER = "writer"
+    CHEAP = "cheap"
+    OPEN = "open"
+
+
+class Effort(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+def _search_fn(engine: Engine, repo: str, embedder: CachedEmbedder) -> SearchFn:
+    def run(query: str, k: int) -> list[SearchHit]:
+        result = run_search(
+            engine,
+            repo,
+            query,
+            embed_query=lambda q: embedder.embed_one(q, "query"),
+            embed_model=embedder.model,
+            k=k,
+        )
+        return [SearchHit(h.path, h.start_line, h.end_line, h.kind) for h in result.hits]
+
+    return run
+
+
+@app.command()
+def write(
+    repo: Annotated[str, typer.Argument(help="owner/name, or name if unique (must be indexed)")],
+    alias: Annotated[
+        WriterAlias, typer.Option("--alias", help="Model alias that plans and writes")
+    ] = WriterAlias.WRITER,
+    effort: Annotated[
+        Effort,
+        typer.Option(
+            "--effort",
+            help="Reasoning effort, always sent; high was measured for writer (ADR-0001)",
+        ),
+    ] = Effort.HIGH,
+    pages: Annotated[
+        str | None,
+        typer.Option(
+            "--pages", help="Comma-separated slugs: rewrite only these, from the last plan"
+        ),
+    ] = None,
+    plan_only: Annotated[bool, typer.Option("--plan-only", help="Plan the pages and stop")] = False,
+    concurrency: Annotated[
+        int, typer.Option("--concurrency", min=1, max=8, help="Pages written at the same time")
+    ] = 2,
+) -> None:
+    """Write cited documentation pages for an indexed repository (spec: docs/specs/m2-write.md)."""
+    settings = get_settings()
+    engine = get_engine(settings)
+    try:
+        require_schema(engine)
+        view = load_repo_view(engine, repo)
+    except SearchError as exc:
+        typer.echo(f"write failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    slugs = [s.strip() for s in pages.split(",") if s.strip()] if pages is not None else None
+    try:
+        embedder = _embedder(engine, settings)
+        choice = ModelChoice(
+            alias.value, llm.alias_model(alias.value, settings=settings), effort.value
+        )
+        report = write_repository(
+            view,
+            choice=choice,
+            store=DbWriteStore(engine),
+            search=_search_fn(engine, view.name, embedder),
+            pages=slugs,
+            plan_only=plan_only,
+            concurrency=concurrency,
+        )
+    except Exception as exc:  # the plan failed or could not start; runs are already recorded
+        typer.echo(f"write failed: {type(exc).__name__}: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    _print_report(report, choice, settings.usd_per_eur, plan_only=plan_only)
+    if report.failed():
+        raise typer.Exit(code=1)
+
+
+def _rate(numerator: int, denominator: int) -> str:
+    return f"{numerator / denominator:.0%}" if denominator else "-"
+
+
+def _print_report(
+    report: WriteReport, choice: ModelChoice, usd_per_eur: float, *, plan_only: bool
+) -> None:
+    typer.echo(
+        f"write {report.write_id} for {report.repo} @ {report.commit[:12]} "
+        f"({choice.alias}: {choice.model}, effort {choice.effort})"
+    )
+    width = max([24, *(len(spec.slug) for spec in report.specs)])
+    if plan_only:
+        for spec in report.specs:
+            detail = ", ".join(spec.paths or spec.symbols)
+            typer.echo(
+                f"  {spec.slug:<{width}} {spec.kind:<13} {spec.title}"
+                + (f"  [{detail}]" if detail else "")
+            )
+    else:
+        typer.echo(
+            f"  {'page':<{width}} {'claims':>7} {'location':>8} {'valid':>6} "
+            f"{'repaired':>8} {'cost':>8}"
+        )
+        for outcome in report.outcomes:
+            slug = outcome.spec.slug
+            cost = f"${report.cost_usd(slug):.4f}"
+            if outcome.result is None:
+                typer.echo(f"  {slug:<{width}} FAILED {outcome.error}  {cost}")
+                continue
+            st = outcome.result.stats
+            drafted = st.get("claims_drafted", 0)
+            claims = f"{st.get('published', 0)}/{drafted}"
+            typer.echo(
+                f"  {slug:<{width}} {claims:>7} "
+                f"{_rate(st.get('valid_location_at_draft', 0), drafted):>8} "
+                f"{_rate(st.get('valid_at_draft', 0), drafted):>6} "
+                f"{_rate(st.get('published', 0), drafted):>8} {cost:>8}"
+            )
+        typer.echo("  claims: published/drafted. location, valid: raw rates at draft.")
+        typer.echo("  repaired: share of drafted claims published after repair.")
+    total = report.cost_usd()
+    eur = to_eur(total, usd_per_eur)
+    typer.echo(f"  total ${total:.4f} (EUR {eur:.4f}) in {len(report.records)} calls")
+
+
+@app.command()
+def render(
+    repo: Annotated[str, typer.Argument(help="owner/name, or name if unique")],
+    out: Annotated[Path, typer.Option("--out", help="Output folder")] = DEFAULT_OUT,
+) -> None:
+    """Render a repository's written pages to Markdown with footnoted citations."""
+    engine = get_engine(get_settings())
+    try:
+        require_schema(engine)
+        repo_info, pages = load_pages(engine, repo)
+    except SearchError as exc:
+        typer.echo(f"render failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    if not pages:
+        typer.echo(
+            f"render failed: {repo_info.name} has no written pages: run `warden write`", err=True
+        )
+        raise typer.Exit(code=1)
+    for path in write_pages(repo_info, pages, out):
+        typer.echo(str(path))
+
+
+@app.command()
+def costs(
+    repo: Annotated[str, typer.Argument(help="owner/name, or name if unique")],
+) -> None:
+    """What writing a repository cost, per `warden write` run, in USD and EUR."""
+    settings = get_settings()
+    engine = get_engine(settings)
+    try:
+        require_schema(engine)
+        report = cost_report(engine, repo)
+    except SearchError as exc:
+        typer.echo(f"costs failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    rate = settings.usd_per_eur
+    typer.echo(f"{report.repo} @ {report.commit[:12]} (USD_PER_EUR {rate})")
+    typer.echo(
+        f"  {'write':<12} {'started':<16} {'alias':<12} {'effort':<8} {'calls':>5} "
+        f"{'in':>9} {'out':>8} {'c.read':>9} {'c.write':>8} {'USD':>9} {'live':>4}"
+    )
+    for w in report.writes:
+        typer.echo(
+            f"  {w.write_id[:12]:<12} {w.started:%Y-%m-%d %H:%M} {w.aliases:<12} {w.efforts:<8} "
+            f"{w.calls:>5} {w.tokens_in:>9} {w.tokens_out:>8} {w.cache_read_tokens:>9} "
+            f"{w.cache_write_tokens:>8} {w.cost_usd:>9.4f} {w.live_pages:>4}"
+        )
+    typer.echo(
+        f"  published pages: ${report.live_usd:.4f} (EUR {to_eur(report.live_usd, rate):.4f}); "
+        f"all writes: ${report.total_usd:.4f} (EUR {to_eur(report.total_usd, rate):.4f})"
+    )

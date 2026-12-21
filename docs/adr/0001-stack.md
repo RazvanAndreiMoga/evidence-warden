@@ -95,7 +95,7 @@ Rationale for the choices that weren't obvious:
    - `writer`, `verifier`, `judge` and `open` have **no** fallbacks: a silent model switch would corrupt every number built on them.
    - Every run records the model that actually answered (`runs.model`).
 4. **Reproducible open-weight runs.** OpenRouter may route one model to different hosts and quantizations. M6 pins the provider (`provider.order`, `allow_fallbacks: false`) for the comparison run and reports which host served it.
-5. **Effort is tuned, not defaulted.** Defaults differ between models (Sonnet 5.5: `high`; Haiku 5.5 and Opus 5.5: `medium`). M2 measures quality against cost for `writer` at two effort levels before the full runs.
+5. **Effort is tuned, not defaulted.** Defaults differ between models (Sonnet 5.5: `high`; Haiku 5.5 and Opus 5.5: `medium`). M2 measures quality against cost for `writer` at two effort levels before the full runs. Result (21 December, spec m2-write C10): `high` cost the same as `medium` and was valid more often at draft, so `writer` runs at `high`, the default of `warden write`.
 
 ## Consequences
 

@@ -12,6 +12,7 @@ from sqlalchemy import (
     Boolean,
     Computed,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -159,4 +160,98 @@ class EmbeddingCache(Base):
     model: Mapped[str] = mapped_column(Text)
     input_type: Mapped[str] = mapped_column(String(16))
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBED_DIM))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------------------------------------------------------------------------------- M2: writing
+# Spec: docs/specs/m2-write.md. Migration 0002.
+
+
+class Page(Base):
+    __tablename__ = "pages"
+    __table_args__ = (UniqueConstraint("repo_id", "slug"),)
+
+    id: Mapped[int] = _id()
+    repo_id: Mapped[int] = _repo_fk()
+    write_id: Mapped[str] = mapped_column(String(32), index=True)
+    """The `warden write` invocation that produced the page; its runs share it."""
+    slug: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(16))
+    """overview, architecture, module, flow, configuration, extension or testing."""
+    focus: Mapped[str] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer)
+    writer_alias: Mapped[str] = mapped_column(String(16))
+    writer_model: Mapped[str] = mapped_column(Text)
+    effort: Mapped[str | None] = mapped_column(String(8))
+    prompt_version: Mapped[str] = mapped_column(String(64))
+    stats: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Claim(Base):
+    __tablename__ = "claims"
+
+    id: Mapped[int] = _id()
+    page_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("pages.id", ondelete="CASCADE"), index=True
+    )
+    section: Mapped[str] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(16))
+    citations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    """[{path, start, end}], line numbers at the repository's indexed commit."""
+    citation_valid: Mapped[bool] = mapped_column(Boolean)
+    check_errors: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    """[{check, message, citation}] for each failed citation check (guard/citations.py)."""
+    repair_round: Mapped[int] = mapped_column(Integer, default=0)
+    """0 if the first draft was valid, otherwise the round that last changed it."""
+    status: Mapped[str | None] = mapped_column(String(16))
+    """Set by the verifier (M3): confirmed, plausible, unverifiable or contradicted."""
+    verifier_model: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Plan(Base):
+    """A normalised page plan; `warden write --pages` reuses the latest one."""
+
+    __tablename__ = "plans"
+
+    id: Mapped[int] = _id()
+    repo_id: Mapped[int] = _repo_fk()
+    write_id: Mapped[str] = mapped_column(String(32), index=True)
+    prompt_version: Mapped[str] = mapped_column(String(64))
+    pages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Run(Base):
+    __tablename__ = "runs"
+
+    id: Mapped[int] = _id()
+    write_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    repo_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("repos.id", ondelete="SET NULL"), index=True
+    )
+    page_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("pages.id", ondelete="SET NULL"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    """plan, draft or repair (later: verify, ask, judge)."""
+    page_slug: Mapped[str | None] = mapped_column(Text)
+    model_alias: Mapped[str] = mapped_column(String(16))
+    model: Mapped[str] = mapped_column(Text)
+    effort: Mapped[str | None] = mapped_column(String(8))
+    prompt_version: Mapped[str | None] = mapped_column(String(64))
+    tokens_in: Mapped[int] = mapped_column(Integer)
+    tokens_out: Mapped[int] = mapped_column(Integer)
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float)
+    seconds: Mapped[float] = mapped_column(Float)
+    langfuse_trace_id: Mapped[str | None] = mapped_column(String(32))
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    """False when the call failed or its output failed the schema; it is still paid for."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
