@@ -136,6 +136,27 @@ def test_items_and_labels_round_trip_through_jsonl(tmp_path: Path) -> None:
         append_label(labels, "cal-003", "maybe")
 
 
+def test_saved_verifier_labels_round_trip_and_bad_lines_are_errors(tmp_path: Path) -> None:
+    from evidence_warden.agents.structured import ModelChoice
+    from evidence_warden.agents.verifier import Verdict
+    from evidence_warden.calibration.run import CalibrationRun, read_verdicts, write_verdicts
+
+    run = CalibrationRun(ModelChoice("verifier", "test/model", "medium"), "abc")
+    run.verdicts = {
+        "cal-2": Verdict("cal-2", "contradicted", "line 3 says otherwise"),
+        "cal-1": Verdict("cal-1", "confirmed", "lines 1-2 show it"),
+    }
+    path = tmp_path / "verifier-medium.jsonl"
+    write_verdicts(path, run)
+    assert read_verdicts(path) == run.verdicts
+    path.write_text('{"item": "cal-1", "label": "maybe", "reason": "r"}\n', encoding="utf-8")
+    with pytest.raises(CalibrationError, match="unknown label 'maybe'"):
+        read_verdicts(path)
+    path.write_text('{"item": "cal-1"}\n', encoding="utf-8")
+    with pytest.raises(CalibrationError, match="not a saved verifier label"):
+        read_verdicts(path)
+
+
 def test_an_empty_set_file_is_an_error(tmp_path: Path) -> None:
     with pytest.raises(CalibrationError, match="calibration build"):
         read_items(tmp_path / "missing.jsonl")

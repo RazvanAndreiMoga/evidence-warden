@@ -30,6 +30,7 @@ Calibrating the verifier against your own labels (spec: [m3-verify](docs/specs/m
 uv run warden calibration build    # sample 150 claims, 30 of them made false in one detail
 uv run warden calibration label    # label them yourself in the terminal, blind; resumable
 uv run warden calibration run      # kappa and confusion matrix in evals/reports/calibration.md
+uv run warden calibration report   # rebuild that report from the saved labels, no model calls
 ```
 
 ## Read more

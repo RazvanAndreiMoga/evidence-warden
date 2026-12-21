@@ -128,4 +128,30 @@ def test_the_report_has_kappa_the_confusion_matrix_and_the_altered_catch_rate() 
     assert "| Owner says contradicted, verifier says confirmed | 1 |" in text
     assert "`verifier` (`test/model`), effort `low`, prompt version `abc`" in text
     assert "$0.5000 in 1 calls" in text
-    assert "Agreement between that label and this run: 1.00" in text
+    assert "| Owner and `warden verify` | 1 | 1.00 |" in text
+    assert "| This run and `warden verify` | 1 | 1.00 |" in text
+    assert "`warden verify` labels 0 of them contradicted" in text
+
+
+def test_the_report_counts_page_claims_the_full_verification_leaves_out() -> None:
+    from evidence_warden.agents.schemas import Citation
+    from evidence_warden.agents.structured import ModelChoice
+    from evidence_warden.agents.verifier import Verdict
+    from evidence_warden.calibration.dataset import HumanLabel, Item
+    from evidence_warden.calibration.run import CalibrationReport, CalibrationRun
+
+    cites = (Citation(path="a.py", start=1, end=2),)
+    items = [
+        Item(f"cal-{n}", "acme/demo", "c" * 40, "p", "page", f"claim {n}", cites) for n in range(3)
+    ]
+    labels = {f"cal-{n}": HumanLabel(f"cal-{n}", "confirmed", "", "now") for n in range(3)}
+    run = CalibrationRun(ModelChoice("verifier", "test/model", "medium"), "abc")
+    run.verdicts = {f"cal-{n}": Verdict(f"cal-{n}", "confirmed", "r") for n in range(3)}
+    stored = {"cal-0": "confirmed", "cal-1": "contradicted"}
+    text = CalibrationReport(run, items, labels, stored=stored).markdown()
+    assert "Page claims still stored with a label from `warden verify`: 2." in text
+    assert "| Owner and `warden verify` | 2 | 0.50 |" in text
+    assert "| This run and `warden verify` | 2 | 0.50 |" in text
+    assert (
+        "labels 1 of them contradicted, so they are left off the pages; the owner calls 1" in text
+    )

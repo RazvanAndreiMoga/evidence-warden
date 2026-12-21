@@ -7,6 +7,7 @@ import json
 import re
 import threading
 from collections.abc import Iterator, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import litellm
@@ -20,9 +21,12 @@ from sqlalchemy.orm import Session
 
 from evidence_warden.agents.context import RepoView, load_repo_view
 from evidence_warden.agents.pipeline import write_repository
-from evidence_warden.agents.store import DbVerifyStore, DbWriteStore
-from evidence_warden.agents.structured import ModelChoice
+from evidence_warden.agents.schemas import Citation
+from evidence_warden.agents.store import DbVerifyStore, DbWriteStore, record_run
+from evidence_warden.agents.structured import ModelChoice, RunRecord
 from evidence_warden.agents.verifier import VerifyReport, verify_repository
+from evidence_warden.calibration.dataset import CalibrationError, Item
+from evidence_warden.calibration.run import saved_run
 from evidence_warden.config import Settings
 from evidence_warden.db import session as db
 from evidence_warden.db.models import EMBED_DIM, Base, Claim, Page, Run
@@ -258,3 +262,34 @@ def test_claims_a_run_cannot_label_are_left_unverified(engine: Engine, view: Rep
             select(func.count()).select_from(Claim).where(Claim.status.is_not(None))
         )
     assert labelled == 0
+
+
+def test_a_saved_calibration_run_is_rebuilt_from_its_labels_and_newest_runs(
+    engine: Engine, view: RepoView, tmp_path: Path
+) -> None:
+    def record(job: str, cost: float, version: str) -> None:
+        record_run(
+            engine,
+            job,
+            view.repo_id,
+            RunRecord(
+                "calibrate", None, "verifier", "test/verifier", "high", version,
+                10, 5, 0, 0, cost, 1.0, "", True,
+            ),
+        )  # fmt: skip
+
+    record("old-job", 0.5, "v-old")
+    record("new-job", 0.25, "v-new")
+    record("new-job", 0.25, "v-new")
+    cites = (Citation(path="src/demo/core.py", start=20, end=22),)
+    items = [Item(f"cal-{n}", "acme/demo", view.commit, "core", "page", "c", cites) for n in (1, 2)]
+    path = tmp_path / "verifier-high.jsonl"
+    path.write_text('{"item": "cal-1", "label": "confirmed", "reason": "r"}\n', encoding="utf-8")
+    run = saved_run(engine, items, path, "verifier", "high")
+    assert run.prompt_version == "v-new"
+    assert run.cost_usd == pytest.approx(0.5)
+    assert len(run.records) == 2
+    assert run.choice == ModelChoice("verifier", "test/verifier", "high")
+    assert run.missing == ["cal-2"]
+    with pytest.raises(CalibrationError, match="no calibration runs recorded for verifier"):
+        saved_run(engine, items, path, "verifier", "low")

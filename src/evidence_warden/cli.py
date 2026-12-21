@@ -50,6 +50,7 @@ from evidence_warden.calibration.run import (
     CalibrationReport,
     fmt,
     run_calibration,
+    saved_run,
     stored_labels,
     write_verdicts,
 )
@@ -568,19 +569,48 @@ def calibration_run(
     run = run_calibration(items, views, choice=choice, sink=sink, concurrency=concurrency)
     report = CalibrationReport(run, items, labels, stored_labels(engine, items))
     write_verdicts(CALIBRATION_LABELS_DIR / f"{alias.value}-{effort.value}.jsonl", run)
+    _write_report(report, f"calibration {job_id}", settings)
+    if run.missing:
+        raise typer.Exit(code=1)
+
+
+@calibration_app.command("report")
+def calibration_report(
+    alias: Annotated[
+        VerifierAlias, typer.Option("--alias", help="Alias of the saved calibration run")
+    ] = VerifierAlias.VERIFIER,
+    effort: Annotated[
+        Effort, typer.Option("--effort", help="Effort of the saved calibration run")
+    ] = Effort.MEDIUM,
+) -> None:
+    """Rebuild the report from a run's saved labels, with no model call."""
+    settings = get_settings()
+    engine = get_engine(settings)
+    path = CALIBRATION_LABELS_DIR / f"{alias.value}-{effort.value}.jsonl"
+    try:
+        require_schema(engine)
+        items = read_items(SET_PATH)
+        labels = read_labels(LABELS_PATH)
+        run = saved_run(engine, items, path, alias.value, effort.value)
+    except (SearchError, CalibrationError) as exc:
+        typer.echo(f"report failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    report = CalibrationReport(run, items, labels, stored_labels(engine, items))
+    _write_report(report, f"report from {path}", settings)
+
+
+def _write_report(report: CalibrationReport, title: str, settings: Settings) -> None:
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
     REPORT_PATH.write_bytes(report.markdown().encode("utf-8"))
-    pairs = report.pairs()
+    run, pairs = report.run, report.pairs()
     low, high = bootstrap_kappa(pairs)
     typer.echo(
-        f"calibration {job_id} ({choice.alias}: {choice.model}, effort {choice.effort}): "
+        f"{title} ({run.choice.alias}: {run.choice.model}, effort {run.choice.effort}): "
         f"{len(pairs)} pairs, kappa {fmt(kappa(pairs))} (95% CI {fmt(low)} to {fmt(high)}), "
         f"agreement {fmt(agreement(pairs))}; {len(run.missing)} unverified; "
         f"${run.cost_usd:.4f} (EUR {to_eur(run.cost_usd, settings.usd_per_eur):.4f})"
     )
     typer.echo(f"report: {REPORT_PATH}")
-    if run.missing:
-        raise typer.Exit(code=1)
 
 
 @app.command()

@@ -228,6 +228,7 @@ def test_write_reports_pages_and_totals_and_fails_when_a_page_failed(
         (["calibration", "build"], ["--seed", "--per-repo", "--altered", "--effort"]),
         (["calibration", "label"], []),
         (["calibration", "run"], ["--alias", "--effort", "--concurrency"]),
+        (["calibration", "report"], ["--alias", "--effort"]),
     ],
 )
 def test_m3_commands_have_help(command: list[str], options: list[str]) -> None:
@@ -290,3 +291,24 @@ def test_calibration_build_refuses_to_replace_an_existing_set(
     assert result.exit_code == 1
     assert "delete it yourself" in plain(result.output)
     assert existing.read_text() == "{}\n"
+
+
+def test_calibration_report_needs_a_saved_run_and_calls_no_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from evidence_warden.agents.schemas import Citation
+    from evidence_warden.calibration.dataset import Item, write_items
+
+    items = tmp_path / "set.jsonl"
+    cites = (Citation(path="a.py", start=1, end=2),)
+    write_items(items, [Item("cal-001", "a/b", "c" * 40, "p", "page", "claim", cites)])
+    monkeypatch.setattr(cli, "SET_PATH", items)
+    monkeypatch.setattr(cli, "LABELS_PATH", tmp_path / "labels.jsonl")
+    monkeypatch.setattr(cli, "CALIBRATION_LABELS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli, "require_schema", lambda *_: None)
+    monkeypatch.setattr(llm, "complete", _no_model_calls)
+    result = runner.invoke(cli.app, ["calibration", "report", "--effort", "low"])
+    assert result.exit_code == 1
+    assert "verifier-low.jsonl does not exist" in plain(result.output)
+    assert "warden calibration run --alias verifier --effort low" in plain(result.output)
