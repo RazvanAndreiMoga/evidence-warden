@@ -50,7 +50,7 @@ Write documentation pages for an indexed repository in which every sentence is a
    - **Empty pack:** if nothing is found for a page, the page fails before any model call.
 3. **Draft** a page (one model call, structured output): a title, then sections; each section is a heading and its claims.
    - **A claim** is one sentence of at most 300 characters, of kind `purpose`, `behavior`, `structure`, `configuration` or `usage`, with 1–3 citations `{path, start, end}`.
-   - **Size:** at most 30 claims per page. The prompt asks for fewer on small modules and forbids padding.
+   - **Size:** at most 30 claims per page (the plan's 15–30). The prompt asks for fewer on small modules and forbids padding. The draft task states the limit and asks, when the focus needs more, for each part's most important claims rather than full cover of some parts. A draft past the limit is cut by taking claims from each section in turn, so every section keeps its first claims; the number cut is `over_limit` in the page stats.
 4. **Check citations** (deterministic, `guard/citations.py`). A claim is valid when all checks pass:
 
    | Check | Rule |
@@ -140,7 +140,7 @@ For each page: its slug, claim count, raw validity at draft (location and full),
 | C2 | Fencing: repository text is wrapped and labelled, and a closing tag inside it is escaped | `tests/unit/test_fence.py` |
 | C3 | Context packs: excerpts carry real line numbers and `⋮` gaps; each page kind gathers the right files; the budget is respected | `tests/unit/test_context.py` (fixture index in memory) |
 | C4 | Plan normalisation: unknown paths and symbols dropped, counts capped, required pages added, slugs unique | `tests/unit/test_planner.py` |
-| C5 | The page graph with a fake model: valid drafts save directly; invalid claims go to repair at most twice, with the draft's cached prefix; still-invalid claims are stored unpublished; draft statistics are right; a schema failure is retried once; an empty pack fails before any call. The plan → pages flow: a failing page doesn't stop the others; `--plan-only`; `--pages` reuses the stored plan | `tests/unit/test_writer.py`, `tests/unit/test_write_pipeline.py` |
+| C5 | The page graph with a fake model: valid drafts save directly; invalid claims go to repair at most twice, with the draft's cached prefix; still-invalid claims are stored unpublished; a draft past the claim limit keeps every section, and the draft task states the limit; draft statistics are right; a schema failure is retried once; an empty pack fails before any call. The plan → pages flow: a failing page doesn't stop the others; `--plan-only`; `--pages` reuses the stored plan | `tests/unit/test_writer.py`, `tests/unit/test_write_pipeline.py` |
 | C6 | Structured calls: `response_format` from the Pydantic schema, `reasoning_effort` passed, no sampling parameters, usage and cost recorded; prompt versions are content hashes | `tests/unit/test_structured.py` |
 | C7 | Rendering: footnotes link to GitHub at the commit with `#Lstart-Lend`, duplicate citations share a footnote, invalid claims are left out, the AI-generated label is present | `tests/unit/test_render.py` |
 | C8 | Against the Compose Postgres, with a fake model: `write` stores pages, claims and runs; writing again replaces pages but keeps runs; `costs` sums by `write_id`; migration 0002 matches the models | `tests/integration/test_write.py` |

@@ -16,7 +16,13 @@ from evidence_warden.agents.context import BUDGET_CHARS, RepoView, SearchFn, gat
 from evidence_warden.agents.messages import data_messages
 from evidence_warden.agents.planner import PageSpec
 from evidence_warden.agents.prompts import load_prompt
-from evidence_warden.agents.schemas import Citation, RepairedClaim, WriterOutput
+from evidence_warden.agents.schemas import (
+    Citation,
+    DraftClaim,
+    RepairedClaim,
+    Section,
+    WriterOutput,
+)
 from evidence_warden.agents.structured import CompleteFn, ModelChoice, RunSink, call_structured
 from evidence_warden.guard.citations import LOCATION_CHECKS, CheckError, CheckResult, check_claim
 
@@ -67,6 +73,19 @@ class PageResult:
 
     def published(self) -> list[ClaimState]:
         return [c for c in self.claims if c.valid]
+
+
+def cut_claims(sections: Sequence[Section], limit: int) -> list[tuple[str, DraftClaim]]:
+    """The draft's claims as (heading, claim) in page order, at most `limit` of them.
+
+    A draft past the limit loses claims from the end of each section in turn, not from the end of
+    the page: every section keeps its first claims, so no part of the page's focus disappears.
+    """
+    ranked = [
+        (rank, s, claim) for s, sec in enumerate(sections) for rank, claim in enumerate(sec.claims)
+    ]
+    kept = {(s, rank) for rank, s, _ in sorted(ranked, key=lambda r: (r[0], r[1]))[:limit]}
+    return [(sections[s].heading, claim) for rank, s, claim in ranked if (s, rank) in kept]
 
 
 class PageState(TypedDict, total=False):
@@ -173,6 +192,7 @@ class PageWriter:
             repo=self.view.name,
             commit=self.view.commit[:12],
             focus=spec.focus,
+            max_claims=MAX_CLAIMS,
         )
         draft = call_structured(
             WriterOutput,
@@ -185,25 +205,24 @@ class PageWriter:
             max_tokens=DRAFT_MAX_TOKENS,
             complete=self.complete,
         )
-        claims: list[ClaimState] = []
-        for section in draft.sections:
-            for claim in section.claims:
-                claims.append(
-                    ClaimState(
-                        id=f"c{len(claims) + 1}",
-                        section=section.heading.strip(),
-                        position=len(claims),
-                        text=claim.text.strip(),
-                        kind=claim.kind,
-                        citations=tuple(claim.citations),
-                    )
-                )
+        kept = cut_claims(draft.sections, MAX_CLAIMS)
+        claims = [
+            ClaimState(
+                id=f"c{n}",
+                section=heading.strip(),
+                position=n - 1,
+                text=claim.text.strip(),
+                kind=claim.kind,
+                citations=tuple(claim.citations),
+            )
+            for n, (heading, claim) in enumerate(kept, start=1)
+        ]
         stats = dict(state.get("stats", {}))
-        stats["claims_drafted"] = min(len(claims), MAX_CLAIMS)
-        stats["over_limit"] = max(0, len(claims) - MAX_CLAIMS)
+        stats["claims_drafted"] = len(claims)
+        stats["over_limit"] = sum(len(s.claims) for s in draft.sections) - len(claims)
         return {
             "title": draft.title.strip() or spec.title,
-            "claims": claims[:MAX_CLAIMS],
+            "claims": claims,
             "round": 0,
             "stats": stats,
         }

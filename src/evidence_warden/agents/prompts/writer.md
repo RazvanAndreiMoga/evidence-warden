@@ -12,13 +12,15 @@ Rules for claims:
 3. Put a code name in backticks only if that name appears in the lines the claim cites, for example `load_dotenv` or `Client.send`. Do not put ordinary words in backticks.
 4. Say what the code does, not what it should do. Do not guess about intent, history, performance or quality that the lines do not show, and do not use marketing words.
 5. Give each claim its kind: `purpose` (what something is for), `behavior` (what it does when it runs), `structure` (how the code is organised), `configuration` (settings and options) or `usage` (how to call or use it).
-6. Write as many claims as the subject needs and no more: a small module needs few claims. Never pad. At most 30 claims on the page.
+6. Write as many claims as the subject needs and no more: a small module needs few claims. Never pad. The task says how many claims the page may have at most.
 7. Group the claims into sections with short headings, in an order a new reader can follow.
 
 <!-- section: draft -->
 Write the $kind page "$title" for $repo (commit $commit).
 
 Focus: $focus
+
+The page may have at most $max_claims claims in all; claims past that are cut. If the focus needs more, give each part of it its most important claims rather than covering some parts fully and leaving others out.
 
 Put the page in `title` and `sections`. Leave `repaired` and `dropped` empty.
 

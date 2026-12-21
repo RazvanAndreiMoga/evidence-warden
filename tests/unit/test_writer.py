@@ -9,7 +9,7 @@ import pytest
 
 from evidence_warden.agents.planner import PageSpec
 from evidence_warden.agents.prompts import load_prompt
-from evidence_warden.agents.schemas import Citation, RepairedClaim
+from evidence_warden.agents.schemas import Citation, DraftClaim, RepairedClaim, Section
 from evidence_warden.agents.structured import ModelChoice, RunRecord, StructuredOutputError
 from evidence_warden.agents.writer import (
     MAX_CLAIMS,
@@ -18,6 +18,7 @@ from evidence_warden.agents.writer import (
     PageResult,
     PageWriter,
     apply_repairs,
+    cut_claims,
     format_failures,
 )
 from evidence_warden.guard.citations import CheckError
@@ -212,6 +213,41 @@ def test_claims_beyond_the_limit_are_cut() -> None:
     result = page_writer.write(SPEC)
     assert len(result.claims) == MAX_CLAIMS
     assert result.stats["over_limit"] == 4
+    assert result.stats["claims_drafted"] == MAX_CLAIMS
+
+
+def test_a_draft_past_the_limit_keeps_every_section() -> None:
+    sections = [
+        {"heading": "Big", "claims": [GOOD] * (MAX_CLAIMS + 10)},
+        {"heading": "Small", "claims": [GROUNDED] * 3},
+    ]
+    model = FakeModel([output(sections, title="Core")])
+    page_writer, _, _ = writer(model)
+    result = page_writer.write(SPEC)
+    assert [c.section for c in result.claims] == ["Big"] * (MAX_CLAIMS - 3) + ["Small"] * 3
+    assert [c.id for c in result.claims] == [f"c{n}" for n in range(1, MAX_CLAIMS + 1)]
+    assert [c.position for c in result.claims] == list(range(MAX_CLAIMS))
+    assert result.stats["over_limit"] == 13
+
+
+def test_cut_claims_takes_claims_from_each_section_in_turn() -> None:
+    def section(heading: str, n: int) -> Section:
+        claims = [DraftClaim.model_validate(claim(f"{heading}{i}", (CORE, 1, 2))) for i in range(n)]
+        return Section(heading=heading, claims=claims)
+
+    sections = [section("A", 3), section("B", 1), section("C", 2)]
+    kept = cut_claims(sections, 4)
+    assert [c.text for _, c in kept] == ["A0", "A1", "B0", "C0"]
+    assert [h for h, _ in kept] == ["A", "A", "B", "C"]
+    assert len(cut_claims(sections, 10)) == 6
+
+
+def test_the_draft_task_states_the_claim_limit() -> None:
+    model = FakeModel([draft(GOOD)])
+    page_writer, _, _ = writer(model)
+    page_writer.write(SPEC)
+    task = model.calls[0]["messages"][-1]["content"][-1]["text"]
+    assert f"at most {MAX_CLAIMS} claims" in task
 
 
 # -- nodes on their own --------------------------------------------------------------------------

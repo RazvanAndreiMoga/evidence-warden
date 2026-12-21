@@ -274,5 +274,7 @@ def test_the_real_prompts_have_their_sections_and_placeholders() -> None:
     planner.render("task", repo="o/n", commit="abc")
     writer = load_prompt("writer")
     assert "untrusted" in writer.section("system")
-    writer.render("draft", kind="module", title="T", repo="o/n", commit="abc", focus="F")
+    writer.render(
+        "draft", kind="module", title="T", repo="o/n", commit="abc", focus="F", max_claims=30
+    )
     writer.render("repair", title="T", failures="- c1 ...")
