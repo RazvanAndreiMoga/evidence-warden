@@ -153,3 +153,39 @@ Written with M2's `warden write` (`writer` at `high`), 21 December: 15 pages, 44
 Built 21 December with seed 2026: 150 items, 40 page claims and 10 altered claims per repository, shuffled. `cheap` made the 30 altered claims in 32 calls ($0.014); 2 alterations failed the checks and the next claims were used. Checked without reading the items, to keep the owner's labelling blind: one altered claim of 30 adds a negation word, the median altered claim is as long as its source, and a median of 3 words differ.
 
 A development run of `warden calibration run --alias cheap` (no owner labels yet; 54 calls, $0.028) labelled 28 of the 30 altered claims contradicted and 1 of the 120 page claims. Its output was deleted, so that it can't hint at which items were altered.
+
+### C11: effort tuning
+
+21 December, after the owner labelled all 150 items (111 confirmed, 9 plausible, 30 contradicted). `verifier` (GPT-6.2 Sol), concurrency 4; each run made 54 calls with 73,448 input tokens and left no claim unverified.
+
+| Effort | Kappa (95% CI) | Agreement | Contradicted: precision / recall | Owner's confirmed or plausible claims labelled contradicted | Output tokens | Cost |
+|---|---|---|---|---|---|---|
+| `low` | 0.81 (0.70 to 0.91) | 0.92 | 0.91 / 1.00 | 3 | 7,604 | $0.251 |
+| `medium` | 0.80 (0.69 to 0.90) | 0.91 | 0.97 / 1.00 | 1 | 8,970 | $0.265 |
+
+- Both runs labelled all 30 owner-contradicted claims contradicted, and labelled none of them confirmed. The two runs differ on 5 of the 150 items.
+- Effort does reach the model: `medium` wrote 18% more output tokens than `low`. It doesn't change kappa: the two values are within each other's interval, so `high` was not run (scope 12).
+- **`medium` stays the default of `warden verify`.** At the same kappa, it labels 1 claim the owner accepts contradicted instead of 3, so fewer true sentences are left off the pages, for 5% more cost.
+
+### C12: done-when
+
+**All three repositories verified**, 21 December, `verifier` at `medium`, concurrency 4. No claim was left unverified, and no batch failed.
+
+| Repository | Pages | Claims | Confirmed | Plausible | Unverifiable | Contradicted (left out) | Calls | Cost |
+|---|---|---|---|---|---|---|---|---|
+| theskumar/python-dotenv | 11 | 254 | 196 | 49 | 0 | 9 | 36 | $0.274 |
+| encode/httpx | 18 | 506 | 420 | 59 | 0 | 27 | 61 | $0.613 |
+| fastapi/fastapi | 15 | 444 | 352 | 66 | 0 | 26 | 79 | $0.663 |
+| **Total** | 44 | 1,204 | 968 (80.4%) | 174 (14.5%) | 0 | 62 (5.1%) | 176 | **$1.55** (€1.43) |
+
+**Kappa and confusion matrix** (`evals/reports/calibration.md`, the run after the full verification): kappa **0.77** (95% CI 0.66 to 0.87), agreement 0.90, above the plan's 0.6, so the verifier keeps GPT-6.2 Sol (ADR-0001).
+- Contradicted: precision 0.97, recall 1.00. All 30 altered claims were caught, and no claim the owner calls contradicted was labelled confirmed.
+- By repository: httpx 0.87, fastapi 0.77, python-dotenv 0.69.
+- On the 120 page claims alone, agreement is 0.88 but kappa only 0.36: almost all of them are confirmed, so chance agreement is high. 14 of the 15 disagreements are confirmed against plausible. The overall kappa rests mostly on the contradicted claims.
+- Three runs at `medium` and `low` gave kappas of 0.81, 0.80 and 0.77. The last run cost $0.14 instead of $0.26, because 76% of its input tokens were read from OpenAI's automatic prompt cache (the same prompts as the earlier `medium` run).
+
+**Calibration conditions differ a little from a full run.** In `warden verify`, a batch holds up to 12 claims whose first citation is in the same file, from any page, so a claim is shown together with the lines its neighbours cite. In the calibration set, few claims share a file. On the 120 page items, the full run's labels agree with the owner's 0.87 of the time (kappa 0.39) and with the last calibration run's 0.93. The full run labelled 3 of the 120 contradicted (2.5%), all accepted by the owner; the calibration runs labelled 1. Across all published claims, the full run left out 5.1%. A sample of 8 of the 62 had specific reasons pointing at a line: most are real errors in the pages (`_build_auth` returns `None` instead of raising; the digest client nonce is `bytes`, not a string), and a few are strict readings of a sentence that generalises.
+
+**Nobody used `unverifiable`:** not the verifier on 1,354 claims, and not the owner on 150. M2's citation checks already drop claims whose cited lines lack the names they mention, so a claim the lines don't fully prove is labelled plausible instead.
+
+**Cost of M3:** the fastapi pages $1.92; verifier probes $0.0075; calibration runs $0.66; full verification $1.55; `cheap` about $0.05. About **$4.19** (€3.86) in total.
