@@ -25,15 +25,18 @@ src/evidence_warden/  the package: cli.py, config.py, llm.py (the only module th
                       render.py (Markdown pages)
   db/                 SQLAlchemy models and Alembic migrations
   index/              fetch, files, redact, parse, graph, chunk, embed, store, search, pipeline
-  agents/             planner and page writer (LangGraph), context packs, structured calls, store
+  agents/             planner, page writer and verifier (LangGraph), context packs, structured
+                      calls, store
   agents/prompts/     prompt files, one per role, versioned by content hash
   guard/              deterministic checks: citations, fencing of repository data
+  calibration/        the verifier against the owner's labels: set, labeller, metrics, report
   obs/                cost reports
 tests/unit/           fast, no network, no Docker; run by `make check` (local git is fine)
 tests/integration/    @pytest.mark.integration, need `make up`; use their own databases
 tests/live/           @pytest.mark.live, real model calls; run by hand, never in CI
 tests/support/        helpers shared by the tests (throwaway git repositories)
-evals/                repos.toml (pinned demo repositories), datasets/ (smoke and golden sets)
+evals/                repos.toml (pinned demo repositories), datasets/ (smoke set, calibration
+                      set and the owner's labels), reports/ (calibration)
 infra/                docker-compose.yml, litellm/config.yaml (model aliases), later template.yaml (SAM)
 docs/specs/           one spec per feature, written before the code
 docs/adr/             architecture decisions

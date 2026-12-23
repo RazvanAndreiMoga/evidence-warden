@@ -1,0 +1,150 @@
+{"item": "cal-001", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:22+00:00"}
+{"item": "cal-002", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:22+00:00"}
+{"item": "cal-003", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:22+00:00"}
+{"item": "cal-004", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:22+00:00"}
+{"item": "cal-005", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:22+00:00"}
+{"item": "cal-006", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:22+00:00"}
+{"item": "cal-007", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:22+00:00"}
+{"item": "cal-008", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:22+00:00"}
+{"item": "cal-009", "label": "contradicted", "note": "README says it doesn't touch the environment", "labelled_at": "2026-12-21T20:39:56+00:00"}
+{"item": "cal-010", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:56+00:00"}
+{"item": "cal-011", "label": "plausible", "note": "shows the handler and both base classes; the async handler method is not shown", "labelled_at": "2026-12-21T20:39:56+00:00"}
+{"item": "cal-012", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:56+00:00"}
+{"item": "cal-013", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:56+00:00"}
+{"item": "cal-014", "label": "contradicted", "note": "also passes verbose, interpolate, override, encoding", "labelled_at": "2026-12-21T20:39:56+00:00"}
+{"item": "cal-015", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:56+00:00"}
+{"item": "cal-016", "label": "contradicted", "note": "line 82: pool=None means no timeout", "labelled_at": "2026-12-21T20:39:56+00:00"}
+{"item": "cal-017", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:39:56+00:00"}
+{"item": "cal-018", "label": "contradicted", "note": "sets route on child_scope, not on the scope argument", "labelled_at": "2026-12-21T20:39:56+00:00"}
+{"item": "cal-019", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:16+00:00"}
+{"item": "cal-020", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:16+00:00"}
+{"item": "cal-021", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:16+00:00"}
+{"item": "cal-022", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:16+00:00"}
+{"item": "cal-023", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:16+00:00"}
+{"item": "cal-024", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:16+00:00"}
+{"item": "cal-025", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:16+00:00"}
+{"item": "cal-026", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:16+00:00"}
+{"item": "cal-027", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:16+00:00"}
+{"item": "cal-028", "label": "plausible", "note": "ASGI and WSGI docstrings show it; for MockTransport only the handler parameter is shown, not the sending", "labelled_at": "2026-12-21T20:40:16+00:00"}
+{"item": "cal-029", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-030", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-031", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-032", "label": "plausible", "note": "execvpe and exit 1 are shown; the platform test that this else belongs to is not", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-033", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-034", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-035", "label": "contradicted", "note": "the magic class is IPythonDotEnv, a subclass of Magics, not Magics itself", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-036", "label": "contradicted", "note": "line 508: depends is Depends | None, not required", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-037", "label": "plausible", "note": "dispatch to app and the super().handle fallback are shown; the conditions are not", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-038", "label": "contradicted", "note": "line 3 re-exports get_telemetry_data", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-039", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-040", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:40:41+00:00"}
+{"item": "cal-041", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-042", "label": "contradicted", "note": "several cited routes declare no response_model", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-043", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-044", "label": "contradicted", "note": "line 12: disables HTTP/2 on a single specific domain", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-045", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-046", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-047", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-048", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-049", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-050", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-051", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-052", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:06+00:00"}
+{"item": "cal-053", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-054", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-055", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-056", "label": "contradicted", "note": "line 1006: dependency_overrides_provider=self, routes is passed as routes", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-057", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-058", "label": "contradicted", "note": "swapped: str goes to urlparse, URL goes to copy_with", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-059", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-060", "label": "plausible", "note": "make_regex and its flags are shown; that every pattern in the module uses it is not shown past line 34", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-061", "label": "contradicted", "note": "line 152: reason defaults to None", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-062", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-063", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-064", "label": "contradicted", "note": "line 129: skipped on win32, not Linux", "labelled_at": "2026-12-21T20:41:29+00:00"}
+{"item": "cal-065", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-066", "label": "plausible", "note": "subclass and method are shown; 'the same way' compares with code that is not shown", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-067", "label": "plausible", "note": "DOTALL is shown; its effect on multi-line values is not", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-068", "label": "contradicted", "note": "line 177-178: severity is WARN, not error", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-069", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-070", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-071", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-072", "label": "contradicted", "note": "line 319: joined with a comma and space", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-073", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-074", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-075", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-076", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:41:53+00:00"}
+{"item": "cal-077", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-078", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-079", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-080", "label": "plausible", "note": "one module shows the pattern; 'most test modules' is not shown", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-081", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-082", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-083", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-084", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-085", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-086", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-087", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-088", "label": "contradicted", "note": "line 82: resolves when interpolate is set", "labelled_at": "2026-12-21T20:42:17+00:00"}
+{"item": "cal-089", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-090", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-091", "label": "contradicted", "note": "line 42: returns after printing, does not load", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-092", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-093", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-094", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-095", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-096", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-097", "label": "contradicted", "note": "lines 440-441: bytes annotations, not str", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-098", "label": "contradicted", "note": "line 835: use_cache and key in cache, not or", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-099", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-100", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:42:38+00:00"}
+{"item": "cal-101", "label": "contradicted", "note": "line 299-300: AsyncConnectionPool is used when proxy is None", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-102", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-103", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-104", "label": "contradicted", "note": "line 414: http default port is 80", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-105", "label": "contradicted", "note": "line 22: returns NotImplemented, not False", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-106", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-107", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-108", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-109", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-110", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-111", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-112", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:02+00:00"}
+{"item": "cal-113", "label": "contradicted", "note": "line 215: nonce count is set to 1", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-114", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-115", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-116", "label": "contradicted", "note": "line 179: default=True", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-117", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-118", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-119", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-120", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-121", "label": "plausible", "note": "the options are shown; sending through httpcore pools is not in the cited signatures", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-122", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-123", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-124", "label": "contradicted", "note": "line 49: by default it does not override", "labelled_at": "2026-12-21T20:43:25+00:00"}
+{"item": "cal-125", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-126", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-127", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-128", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-129", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-130", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-131", "label": "contradicted", "note": "line 264: returns an empty list, not None", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-132", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-133", "label": "contradicted", "note": "line 37: the path comes from args.dotenv_path, not a fixed default", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-134", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-135", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-136", "label": "contradicted", "note": "lines 428-432: reversed, content= populates headers and stream= does not", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-137", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:43:46+00:00"}
+{"item": "cal-138", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-139", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-140", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-141", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-142", "label": "contradicted", "note": "line 254: reads Content-Length, not Content-Type", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-143", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-144", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-145", "label": "contradicted", "note": "lines 90-93: None only when auto_error is off", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-146", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-147", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-148", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-149", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:44:05+00:00"}
+{"item": "cal-150", "label": "confirmed", "note": "", "labelled_at": "2026-12-21T20:44:05+00:00"}

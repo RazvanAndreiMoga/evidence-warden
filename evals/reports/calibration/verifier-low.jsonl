@@ -1,0 +1,150 @@
+{"item": "cal-001", "label": "confirmed", "reason": "Lines 21–25 define `ParamTypes` as an `Enum` with the four listed members."}
+{"item": "cal-002", "label": "confirmed", "reason": "Lines 162–166 call `sys.exit(1)` when `unset_key` reports failure."}
+{"item": "cal-003", "label": "confirmed", "reason": "Lines 413–431 declare a request-handler factory that takes a Dependant and a body ModelField defaulting to None."}
+{"item": "cal-004", "label": "confirmed", "reason": "Lines 356–363 register validate_json as the --json callback, and lines 281–284 raise click.BadParameter(\"Not valid JSON\") on a JSON decoding error."}
+{"item": "cal-005", "label": "confirmed", "reason": "README.md lines 70–71 require braces for expansion, as in `${DOMAIN}`, and say bare `$DOMAIN` is not expanded."}
+{"item": "cal-006", "label": "confirmed", "reason": "Lines 23–48 list the variables and show that the function-scoped autouse fixture removes them before each test and restores the original environment afterward."}
+{"item": "cal-007", "label": "confirmed", "reason": "Lines 1206–1216 check for a lifespan scope, await the telemetry `lifespan` helper, and then return."}
+{"item": "cal-008", "label": "confirmed", "reason": "Lines 258–272 collect all matching values and split them on commas when requested."}
+{"item": "cal-009", "label": "contradicted", "reason": "README.md lines 82–84 say `dotenv_values` returns a dictionary without modifying the environment."}
+{"item": "cal-010", "label": "confirmed", "reason": "Lines 108–120 pass all the listed arguments to `client.request` inside the block and return its result."}
+{"item": "cal-011", "label": "plausible", "reason": "Lines 15–17 show that MockTransport stores a handler and inherits both transport interfaces, but not how it serves requests."}
+{"item": "cal-012", "label": "confirmed", "reason": "Lines 40–49 return None if the group contains any error outside the body limiter and unwrap the group only after that check passes."}
+{"item": "cal-013", "label": "confirmed", "reason": "Lines 1450–1481 define and return a decorator that registers `func` through `self.router.add_api_route` and returns the same `func`."}
+{"item": "cal-014", "label": "contradicted", "reason": "Lines 427–435 return the stated method result but also pass `verbose`, `interpolate`, `override`, and `encoding` to `DotEnv`."}
+{"item": "cal-015", "label": "confirmed", "reason": "Lines 338–361 define both exceptions and describe them as signaling access to streaming response or request content before calling `read()`."}
+{"item": "cal-016", "label": "contradicted", "reason": "Lines 82–83 show that explicit `pool=None` disables the pool timeout rather than keeping the 5-second default."}
+{"item": "cal-017", "label": "confirmed", "reason": "Lines 22–27 identify `Auth` as the base class and direct custom schemes to subclass it and override `auth_flow()`."}
+{"item": "cal-018", "label": "contradicted", "reason": "Lines 911–914 set the route on child_scope, not on the incoming scope."}
+{"item": "cal-019", "label": "confirmed", "reason": "Lines 188–193 decode hosts starting with `xn--` using IDNA, and line 215 returns the host as ASCII bytes."}
+{"item": "cal-020", "label": "confirmed", "reason": "Lines 553–558 warn with `FastAPIDeprecationWarning` when `example` is not `_Unset`, and lines 584–589 do the same when `regex` is not `None`."}
+{"item": "cal-021", "label": "confirmed", "reason": "README.md line 25 gives the command `pip install python-dotenv`."}
+{"item": "cal-022", "label": "confirmed", "reason": "Lines 29–31 show that Literal stores the supplied string in self.value."}
+{"item": "cal-023", "label": "confirmed", "reason": "Line 52 shows that `ServerSentEvent` inherits from `BaseModel`, and lines 69–146 declare all six listed fields."}
+{"item": "cal-024", "label": "confirmed", "reason": "Lines 431–444 raise DependencyScopeError when a request-scoped generator or async generator depends on a function-scoped dependency."}
+{"item": "cal-025", "label": "confirmed", "reason": "Lines 255–270 configure a Rich progress bar, write each response chunk to the file, and update the progress."}
+{"item": "cal-026", "label": "confirmed", "reason": "Lines 1091–1093 give the context-copy rationale for placement after user middleware, and line 1104 identifies `AsyncExitStackMiddleware`."}
+{"item": "cal-027", "label": "confirmed", "reason": "Lines 5041–5048 document `http` as the only supported type, and lines 5079–5083 return a decorator that passes `func` as `BaseHTTPMiddleware` dispatch."}
+{"item": "cal-028", "label": "plausible", "reason": "asgi.py:63–66 and wsgi.py:44–47 document app dispatch, but mock.py:15–16 only shows that MockTransport accepts a handler, not that it sends requests to it."}
+{"item": "cal-029", "label": "confirmed", "reason": "Lines 224 and 231 show that the configured name is passed to the base initializer and used to look up the key in the request headers."}
+{"item": "cal-030", "label": "confirmed", "reason": "Lines 44–46 define `WSGITransport` and document that it sends requests directly to a WSGI app."}
+{"item": "cal-031", "label": "confirmed", "reason": "Lines 278–284 distinguish the RFC 2069 case from the RFC 2617/7616 case, which adds the nonce count, client nonce, and qop."}
+{"item": "cal-032", "label": "confirmed", "reason": "Lines 241–246 call `os.execvpe` in the non-Windows branch and exit with status 1 on `FileNotFoundError`."}
+{"item": "cal-033", "label": "confirmed", "reason": "Lines 92–102 define both methods and document that subclasses can override close to release network resources after a request/response cycle."}
+{"item": "cal-034", "label": "confirmed", "reason": "Lines 244–250 set pytest's minimum version to 9.0 and list all three flags in `addopts`."}
+{"item": "cal-035", "label": "contradicted", "reason": "Lines 11–12 identify `IPythonDotEnv` as a subclass of `Magics`, and the registration documented at lines 48–49 registers `IPythonDotEnv`, not `Magics` (line 50)."}
+{"item": "cal-036", "label": "contradicted", "reason": "Lines 507–509 allow both depends and field to be None, and line 674 returns those values in ParamDetails."}
+{"item": "cal-037", "label": "contradicted", "reason": "Lines 1375–1381 show an early response return before context-app dispatch that also bypasses the parent handler."}
+{"item": "cal-038", "label": "contradicted", "reason": "Line 3 re-exports `get_telemetry_data` from `fastapi.telemetry`, so it does not stay internal to `._api`."}
+{"item": "cal-039", "label": "confirmed", "reason": "Lines 306–311 apply earlier dotenv values last with override enabled and environment values last otherwise."}
+{"item": "cal-040", "label": "confirmed", "reason": "Line 710 sets the default `media_type` to `\"multipart/form-data\"` in the `File` class declared on line 703."}
+{"item": "cal-041", "label": "confirmed", "reason": "Lines 677–690 read the field’s in_ value and append it to the corresponding path, query, header, or cookie list."}
+{"item": "cal-042", "label": "contradicted", "reason": "The route decorators on lines 78, 90, 138, and 148 omit `response_model`, so not all routes declare one."}
+{"item": "cal-043", "label": "confirmed", "reason": "Lines 1335–1353 pass the listed route fields, serialization options, and stream settings to get_request_handler."}
+{"item": "cal-044", "label": "contradicted", "reason": "Lines 12–16 enable HTTP/2 on the catch-all pattern and show it disabled only for the example.org pattern."}
+{"item": "cal-045", "label": "confirmed", "reason": "Lines 65–70 document the default delegation to `auth_flow()` and recommend overriding `sync_auth_flow()` for I/O or concurrency primitives."}
+{"item": "cal-046", "label": "confirmed", "reason": "Lines 535–540 return the route context only when its original route is an APIRoute, and lines 551–553 skip the context otherwise."}
+{"item": "cal-047", "label": "plausible", "reason": "Lines 377–380 return the first file-or-FIFO match yielded by `_walk_to_root(path)`, but do not show which directories that helper visits."}
+{"item": "cal-048", "label": "confirmed", "reason": "README.md line 143 tells pip users to install `fastapi[standard]` inside a virtual environment."}
+{"item": "cal-049", "label": "confirmed", "reason": "Lines 462–463 call `find_dotenv()` when both inputs are `None`, and lines 465–472 return the parsed values via `DotEnv(...).dict()`."}
+{"item": "cal-050", "label": "confirmed", "reason": "Lines 130–141 select the parser by the first character and return an empty string for empty input, LF, or CR."}
+{"item": "cal-051", "label": "confirmed", "reason": "Lines 155–162 default `realm` to `None`, and lines 199–202 include it in `WWW-Authenticate` when it is nonempty."}
+{"item": "cal-052", "label": "confirmed", "reason": "Lines 75, 91–97, and 112 define all four named methods in `DotEnv`."}
+{"item": "cal-053", "label": "plausible", "reason": "Lines 379–391 configure a two-string option with the validate_auth callback and document the '-' password prompt, but do not show the prompt implementation."}
+{"item": "cal-054", "label": "confirmed", "reason": "Lines 986–1002 initialize the dictionary and document its keys as original dependency callables and its values as replacement callables."}
+{"item": "cal-055", "label": "confirmed", "reason": "Lines 107–111 replace each match with the result of decoding its full text using unicode-escape."}
+{"item": "cal-056", "label": "contradicted", "reason": "Lines 1003–1006 pass `routes` as `routes` and `self` as `dependency_overrides_provider`."}
+{"item": "cal-057", "label": "confirmed", "reason": "Lines 11–12 define `IPythonDotEnv`, and lines 33–34 declare its `dotenv` line magic, whose body loads the file at line 45."}
+{"item": "cal-058", "label": "contradicted", "reason": "Lines 116–119 use `urlparse` for strings and `copy_with` for `URL` instances, the reverse of the claim."}
+{"item": "cal-059", "label": "confirmed", "reason": "Lines 9–15 grant only contents read access and cancel in-progress runs in the same workflow-and-ref group."}
+{"item": "cal-060", "label": "contradicted", "reason": "Lines 14–34 show how make_regex combines flags, but line 127 uses an inline regex that was not built with it."}
+{"item": "cal-061", "label": "contradicted", "reason": "Line 86 shows the Starlette subclass, but line 152 gives `reason` a default of `None`, so it is not required."}
+{"item": "cal-062", "label": "confirmed", "reason": "Lines 14–28 define BaseTransport with handle_request, and lines 65–80 define AsyncBaseTransport with handle_async_request."}
+{"item": "cal-063", "label": "confirmed", "reason": "Lines 424–425 assign the result of `find_dotenv()` to `dotenv_path` when both inputs are `None`."}
+{"item": "cal-064", "label": "contradicted", "reason": "Lines 128–131 skip the test on Windows (`win32`), not Linux, because symlinks require elevated privileges on Windows."}
+{"item": "cal-065", "label": "confirmed", "reason": "Lines 30–35 identify the Windows entries as the lowest and highest supported Python versions and set them to 3.10 and 3.14."}
+{"item": "cal-066", "label": "confirmed", "reason": "Line 279 shows the inheritance, and lines 374–403 implement the request and response conversion using async streams and an awaited pool call."}
+{"item": "cal-067", "label": "confirmed", "reason": "Lines 27–28 use re.DOTALL in both quoted-value patterns, allowing them to match across line breaks."}
+{"item": "cal-068", "label": "contradicted", "reason": "Lines 164–181 conditionally store the errors and emit the event with an error count, but the log severity is WARN, not ERROR."}
+{"item": "cal-069", "label": "confirmed", "reason": "Lines 1130–1133 fall back to the cleaned endpoint docstring and keep the text before the first form feed."}
+{"item": "cal-070", "label": "confirmed", "reason": "Lines 645–663 mark `root_path` deprecated, and lines 960–967 issue a `FastAPIDeprecationWarning` when it is non-empty."}
+{"item": "cal-071", "label": "plausible", "reason": "Lines 1113–1116 document schema generation but do not show the implementation."}
+{"item": "cal-072", "label": "contradicted", "reason": "Lines 318–319 separate fields with a comma and space, not a semicolon."}
+{"item": "cal-073", "label": "confirmed", "reason": "tests/test_ipython.py:10–14 and tests/test_main.py:415–419 each mark a test to be skipped on Windows because it assumes case-sensitive variable names."}
+{"item": "cal-074", "label": "confirmed", "reason": "Lines 462–463 call `find_dotenv()` when both `dotenv_path` and `stream` are `None`."}
+{"item": "cal-075", "label": "confirmed", "reason": "Lines 227–240 use `Popen` on Windows and, after a successful launch, wait with `communicate()` and exit with the child’s return code."}
+{"item": "cal-076", "label": "confirmed", "reason": "Lines 424–425 call `find_dotenv()` to locate the file when both inputs are `None`."}
+{"item": "cal-077", "label": "confirmed", "reason": "Line 60 adds the version option, and line 64 stores the quote, export, and file options in `ctx.obj`."}
+{"item": "cal-078", "label": "confirmed", "reason": "Lines 80–89 call `self.parse()` and build an `OrderedDict` from resolved values if interpolation is enabled or raw values otherwise."}
+{"item": "cal-079", "label": "confirmed", "reason": "Lines 227–230 give the output line an `export ` prefix when `export` is true."}
+{"item": "cal-080", "label": "plausible", "reason": "Lines 1–4 and 21–27 show the relevant imports and a client call in one module, but do not establish the pattern across most test modules."}
+{"item": "cal-081", "label": "confirmed", "reason": "Lines 1038–1051 set telemetry defaults, compare the lowercased environment value to `true`, apply caller overrides, and instantiate `NativeTelemetry`."}
+{"item": "cal-082", "label": "confirmed", "reason": "Lines 117–126 configure pytest to treat warnings as errors by default and ignore three specified warnings."}
+{"item": "cal-083", "label": "confirmed", "reason": "Lines 462–466 show that accessing `Request.content` raises `RequestNotRead` when `_content` has not been loaded."}
+{"item": "cal-084", "label": "confirmed", "reason": "Line 6 imports `Client`, and lines 102–109 use it as a context manager and call `client.request` inside the block."}
+{"item": "cal-085", "label": "confirmed", "reason": "Line 12 requires Python 3.11 or newer, and lines 44–47 list starlette and pydantic as dependencies."}
+{"item": "cal-086", "label": "confirmed", "reason": "Lines 137–147 define `get` and print the requested value unless the key is missing or its value is `None`."}
+{"item": "cal-087", "label": "confirmed", "reason": "Lines 242–251 consult the environment only when `proxy is None` and `allow_env_proxies` is true, and map an explicit proxy to the single key `all://`."}
+{"item": "cal-088", "label": "contradicted", "reason": "Lines 82–87 call `resolve_variables` when `self.interpolate` is enabled, not disabled."}
+{"item": "cal-089", "label": "confirmed", "reason": "README.md line 39 shows `load_dotenv()` and says it reads variables from a `.env` file and sets them in `os.environ`."}
+{"item": "cal-090", "label": "confirmed", "reason": "README.md lines 6–7 state that python-dotenv reads key-value pairs from a `.env` file and can set them as environment variables."}
+{"item": "cal-091", "label": "contradicted", "reason": "Lines 40–42 print the message and immediately return instead of continuing to load the file."}
+{"item": "cal-092", "label": "confirmed", "reason": "Line 20 imports all four named symbols from `.main`."}
+{"item": "cal-093", "label": "confirmed", "reason": "Lines 312 and 319 show that the configured name is passed to the base initializer and used to look up the key in the request cookies."}
+{"item": "cal-094", "label": "confirmed", "reason": "Lines 3319–3351 pass func to add_api_route and return func unchanged."}
+{"item": "cal-095", "label": "confirmed", "reason": "Lines 125–129, 193–201, and 253–259 define the three single-key helpers, and their adjacent docstrings identify their respective purposes."}
+{"item": "cal-096", "label": "confirmed", "reason": "Lines 274–276 rehash `HA1` with the challenge nonce and client nonce when the lowercased algorithm ends in `-sess`."}
+{"item": "cal-097", "label": "contradicted", "reason": "Lines 439–447 gate the Swagger UI hook on bytes-related annotations, not str annotations."}
+{"item": "cal-098", "label": "contradicted", "reason": "Lines 835–836 require both use_cache to be set and the cache key to exist."}
+{"item": "cal-099", "label": "confirmed", "reason": "Line 8 imports both functions from the sibling module `.main`."}
+{"item": "cal-100", "label": "confirmed", "reason": "Lines 73–83 of tests/test_asgi.py and 94–102 of tests/test_wsgi.py show ASGI and WSGI transport tests in files directly under tests/."}
+{"item": "cal-101", "label": "contradicted", "reason": "Lines 299–300 select AsyncConnectionPool when no proxy is configured, while lines 312–313 select AsyncHTTPProxy for HTTP or HTTPS proxies."}
+{"item": "cal-102", "label": "confirmed", "reason": "Lines 20–24 set a 15-minute timeout for each test matrix job, disable fail-fast, and cap matrix concurrency at eight."}
+{"item": "cal-103", "label": "confirmed", "reason": "Lines 214–216 set `quote` for `always` or for `auto` with a non-alphanumeric value."}
+{"item": "cal-104", "label": "contradicted", "reason": "Line 414 sets the default port for HTTP to 80, not 8080."}
+{"item": "cal-105", "label": "contradicted", "reason": "Lines 21–23 return NotImplemented unchanged and negate only other results."}
+{"item": "cal-106", "label": "confirmed", "reason": "Line 135 shows the inheritance, and lines 230–259 build an httpcore request and convert the pool result into an httpx Response."}
+{"item": "cal-107", "label": "confirmed", "reason": "Lines 760–765 and 1474–1479 define `_transport_for_url` on both clients and document its return as the standard connection pool or a proxy."}
+{"item": "cal-108", "label": "confirmed", "reason": "Lines 541–543 visit each field, lines 525–535 collect model and enum types or delegate to annotation traversal, and lines 509–519 recurse through annotation arguments."}
+{"item": "cal-109", "label": "confirmed", "reason": "README.md lines 218–224 give the stated precedence for both calls: `.env`, environment, default if provided, then empty string."}
+{"item": "cal-110", "label": "confirmed", "reason": "Lines 177–183 declare the `--override/--no-override` flag pair for `run` with `default=True`."}
+{"item": "cal-111", "label": "confirmed", "reason": "Lines 113–114 declare ModelField as a dataclass, and lines 173, 190, and 215 define the three named methods."}
+{"item": "cal-112", "label": "confirmed", "reason": "Lines 12–20 of fastapi/__init__.py import all nine listed functions from .param_functions under their original names."}
+{"item": "cal-113", "label": "contradicted", "reason": "Line 215 resets the nonce count to 1, not 0."}
+{"item": "cal-114", "label": "confirmed", "reason": "Lines 231–240 check `content`, `text`, `html`, and `json` for non-`None` values in that order, then fall back to `{}` and `ByteStream(b\"\")`."}
+{"item": "cal-115", "label": "confirmed", "reason": "Lines 189–203 place all eleven listed settings after the keyword-only separator."}
+{"item": "cal-116", "label": "contradicted", "reason": "Lines 178–179 declare the paired flags but set the default to `True`, not `False`."}
+{"item": "cal-117", "label": "plausible", "reason": "Lines 849–860 show semaphore acquisition before coroutine and threadpool calls, and concurrency.py lines 83–99 show the getter, but neither shows how generator dependencies acquire a semaphore."}
+{"item": "cal-118", "label": "confirmed", "reason": "Lines 177–183 give `run` both flag forms and enable override by default."}
+{"item": "cal-119", "label": "confirmed", "reason": "Lines 338–343 save a trailing carriage return and prepend it on the next call."}
+{"item": "cal-120", "label": "plausible", "reason": "Lines 5–20 of test_openapi.py establish the OpenAPI test and its helper imports, but test_dependency_graph.py:21 and test_route_dependency_graph.py:20 only declare app factories, not tests."}
+{"item": "cal-121", "label": "plausible", "reason": "Lines 135–149 and 279–293 show all the listed options, but do not show requests being sent through connection pools."}
+{"item": "cal-122", "label": "confirmed", "reason": "Lines 1275–1298 define `Client`'s synchronous context methods, and lines 1990–2013 define `AsyncClient`'s asynchronous counterparts."}
+{"item": "cal-123", "label": "confirmed", "reason": "Line 54 declares `FastAPI(Starlette)`, and line 56 documents it as FastAPI's main entrypoint."}
+{"item": "cal-124", "label": "contradicted", "reason": "README.md line 49 says the default is `override=False`, so existing variables are not overridden by default."}
+{"item": "cal-125", "label": "confirmed", "reason": "Lines 155–157 construct a `MultipartStream`, call its `get_headers` method, and return the headers with the stream."}
+{"item": "cal-126", "label": "contradicted", "reason": "Line 309 encodes the 16-character SHA-1 hex slice before returning it, so the client nonce is `bytes`, not a string."}
+{"item": "cal-127", "label": "confirmed", "reason": "Lines 889–905 yield slices when `_content` exists and otherwise decode raw chunks from `iter_raw()`."}
+{"item": "cal-128", "label": "confirmed", "reason": "Lines 631–641 show both methods raising `RuntimeError` with a message explaining that `QueryParams` are immutable."}
+{"item": "cal-129", "label": "plausible", "reason": "Lines 6–13 and 26–33 document both behaviors, but the cited lines do not show either implementation."}
+{"item": "cal-130", "label": "confirmed", "reason": "README.md lines 107–109 say both functions accept `stream` and can load values from sources other than the filesystem."}
+{"item": "cal-131", "label": "contradicted", "reason": "Line 264 returns an empty list, not None, when nothing is buffered."}
+{"item": "cal-132", "label": "confirmed", "reason": "tox.ini lines 4–12 map each listed Python version to a tox environment, with line 9 also assigning lint and manifest to Python 3.13."}
+{"item": "cal-133", "label": "contradicted", "reason": "Lines 37–39 pass the parsed `args.dotenv_path` to `find_dotenv`, not a fixed path."}
+{"item": "cal-134", "label": "confirmed", "reason": "Line 318 calls the decoder with empty bytes and sets the final flag to True."}
+{"item": "cal-135", "label": "confirmed", "reason": "Lines 178–185 catch Error, consume the rest of the line, and return a Binding with key and value set to None and error set to True."}
+{"item": "cal-136", "label": "contradicted", "reason": "Lines 425–432 say the opposite: `content=...` implies auto-populated headers, while `stream=...` does not."}
+{"item": "cal-137", "label": "confirmed", "reason": "Line 374 assigns `self.convert_underscores` before line 375 calls `super().__init__`."}
+{"item": "cal-138", "label": "confirmed", "reason": "Lines 985–986 immediately return `response` when `response.has_redirect_location` is false."}
+{"item": "cal-139", "label": "confirmed", "reason": "Lines 152–153 wrap string or URL proxies in Proxy and call create_ssl_context."}
+{"item": "cal-140", "label": "confirmed", "reason": "Lines 190–194 exclude `None` values and, when override is off, keys already in `os.environ`."}
+{"item": "cal-141", "label": "confirmed", "reason": "Lines 989–996 explicitly describe using overrides to replace expensive dependencies with testing versions."}
+{"item": "cal-142", "label": "contradicted", "reason": "Line 254 reads Content-Length, not Content-Type."}
+{"item": "cal-143", "label": "confirmed", "reason": "Lines 2418–2422 describe grouping path operations across files and inclusion in the FastAPI app directly or through another router."}
+{"item": "cal-144", "label": "confirmed", "reason": "Lines 243–276 show `model_dump(mode=\"json\")` for Pydantic models, `dataclasses.asdict` for dataclass instances, `.value` for enums, and `str(obj)` for `PurePath` instances."}
+{"item": "cal-145", "label": "contradicted", "reason": "Lines 89–94 show that a falsy Authorization header causes an exception when auto_error is true and returns None only when auto_error is false."}
+{"item": "cal-146", "label": "confirmed", "reason": "Lines 201–209 define `Proxy` with a required `url` and optional `ssl_context`, `auth`, and `headers` arguments."}
+{"item": "cal-147", "label": "confirmed", "reason": "Lines 21–29 accept None and non-negative integers while raising ValueError for booleans, non-integers, and negative integers."}
+{"item": "cal-148", "label": "confirmed", "reason": "Lines 7–10 and 21–23 of fastapi/__init__.py import all seven names under their original names."}
+{"item": "cal-149", "label": "confirmed", "reason": "Lines 113, 126, 145, and 175 declare all four classes with `Auth` as their base."}
+{"item": "cal-150", "label": "confirmed", "reason": "README.md:16 explicitly says HTTPX includes an integrated command line client."}

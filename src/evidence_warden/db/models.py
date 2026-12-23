@@ -212,6 +212,11 @@ class Claim(Base):
     verifier_model: Mapped[str | None] = mapped_column(Text)
     reason: Mapped[str | None] = mapped_column(Text)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verify_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    """The `warden verify` invocation that set `status`."""
+    verifier_alias: Mapped[str | None] = mapped_column(String(16))
+    verifier_effort: Mapped[str | None] = mapped_column(String(8))
+    verifier_prompt_version: Mapped[str | None] = mapped_column(String(64))
 
 
 class Plan(Base):
@@ -231,7 +236,8 @@ class Run(Base):
     __tablename__ = "runs"
 
     id: Mapped[int] = _id()
-    write_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    job_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    """The CLI invocation that made the call: a `warden write` or a `warden verify`."""
     repo_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("repos.id", ondelete="SET NULL"), index=True
     )
@@ -239,7 +245,7 @@ class Run(Base):
         BigInteger, ForeignKey("pages.id", ondelete="SET NULL"), index=True
     )
     kind: Mapped[str] = mapped_column(String(16))
-    """plan, draft or repair (later: verify, ask, judge)."""
+    """plan, draft, repair, verify, calibrate or alter (later: ask, judge)."""
     page_slug: Mapped[str | None] = mapped_column(Text)
     model_alias: Mapped[str] = mapped_column(String(16))
     model: Mapped[str] = mapped_column(Text)
