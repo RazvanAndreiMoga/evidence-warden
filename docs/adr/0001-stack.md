@@ -59,7 +59,7 @@ Each of the remaining parts is added to `pyproject.toml` in the milestone that f
 Rationale for the choices that weren't obvious:
 
 - **The verifier is not Claude.** In M6 the writer changes (Claude vs Qwen) while the verifier stays fixed. A Claude verifier would be grading its own family's writing in that comparison, and self-preference bias would favour the frontier side. GPT-6.2 Sol costs the same as the writer. If M3 calibration (kappa against my 150 labels) comes out below 0.6, the first fix is to move up to `openai/gpt-6.3-astra` (8 / 40), which is a config change.
-- **Why `open` is not `qwen4-max`.** The "Max" Qwen models are API-only: no weights are published. The newest open-weight Qwen 4 model (`qwen4-35b-a3b`, 0.02 / 0.15) is far smaller. M6 adds a small model as a second data point, `open-small`: Qwen 3.8 27B, because its size is the only thing that changes from `open`: same maker, same generation.
+- **Why `open` is not `qwen4-max`.** The "Max" Qwen models are API-only: no weights are published. The newest open-weight Qwen 4 model (`qwen4-35b-a3b`, 0.02 / 0.15) is far smaller. M6 adds a small model as a second data point, `open-small`: Qwen 3.8 27B, which differs from `open` mainly in size: same maker, same generation.
 - **The judge is chosen by measurement, and starts outside the Claude family.** The plan asked for "the strongest model". What a judge actually needs is to agree with a careful human, and model *family* turns out to matter as much as size.
   - **Evidence:**
     - LLM judges favour output from their own model family, not only their own output.

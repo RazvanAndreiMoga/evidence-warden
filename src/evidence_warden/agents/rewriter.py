@@ -228,7 +228,9 @@ def problem(view: RepoView, item: Contradicted, text: str) -> str:
     """Why `text` can't replace the claim's sentence; empty when it can."""
     if text in {one_line(t) for t in (item.claim.text, *item.earlier)}:
         return "it repeats a sentence that was already found false"
-    checked = check_claim(text, item.claim.citations, view.files, view.enclosing_names)
+    checked = check_claim(
+        text, item.claim.citations, view.files, view.enclosing_names, view.flagged
+    )
     return "; ".join(checked.reasons())
 
 

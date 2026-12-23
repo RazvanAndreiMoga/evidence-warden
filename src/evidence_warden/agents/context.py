@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from evidence_warden.agents.schemas import PlannedPage
 from evidence_warden.db.models import Edge, File, Symbol
+from evidence_warden.guard.injection import flag_lines
 from evidence_warden.index.files import split_lines
 from evidence_warden.index.graph import build_graph
 from evidence_warden.index.parse import ParsedFile, parse_python
@@ -107,6 +108,7 @@ class RepoView:
     repo_id: int | None = None
     _parsed: dict[str, ParsedFile] = field(default_factory=dict, repr=False)
     _by_path: dict[str, list[SymbolInfo]] = field(default_factory=dict, repr=False)
+    _flagged: dict[str, frozenset[int]] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
         # Built once, here: page writers read it from several threads.
@@ -120,6 +122,12 @@ class RepoView:
             for s in self._by_path.get(path, [])
             if s.start_line <= start and end <= s.end_line
         }
+
+    def flagged(self, path: str) -> frozenset[int]:
+        """The file's lines that speak to an AI model: never evidence (m6, scope 3)."""
+        if path not in self._flagged:
+            self._flagged[path] = frozenset(flag_lines(self.files.get(path, [])))
+        return self._flagged[path]
 
     def parsed(self, path: str) -> ParsedFile | None:
         """The file parsed again with tree-sitter (milliseconds), for exact header lines."""

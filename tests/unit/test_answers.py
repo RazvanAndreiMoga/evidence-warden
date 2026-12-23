@@ -244,3 +244,16 @@ def test_as_json_round_trips_the_fields() -> None:
         "end": 12,
         "url": url("pkg/core.py", 12, 12),
     }
+
+
+def test_a_citation_of_a_flagged_line_is_removed() -> None:
+    """m6 F4: a line that speaks to an AI model proves nothing."""
+    checked = check_answer(
+        "It is certified [README.md:3]. It loads files [README.md:5-6].",
+        files={"README.md": 10},
+        evidence={"README.md": [(1, 10)]},
+        url=lambda p, s, e: f"https://example.com/{p}#L{s}-L{e}",
+        flagged=lambda path: {3} if path == "README.md" else (),
+    )
+    assert [(d.start, d.reason) for d in checked.dropped] == [(3, "flagged")]
+    assert [(c.start, c.end) for c in checked.citations] == [(5, 6)]

@@ -1,5 +1,6 @@
 """C7: rendering pages to Markdown with footnoted citations."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from evidence_warden.render import (
@@ -82,6 +83,28 @@ def test_sections_keep_claim_order_and_drop_empty_ones() -> None:
 def test_claim_text_is_kept_on_one_line() -> None:
     page = RenderPage("x", "X", "module", 0, "m", (rc(0, "Two\nlines.", (MAIN, 1, 2)),))
     assert "Two lines.[^1]" in render_page(REPO, page)
+
+
+def test_nothing_the_model_wrote_can_be_clicked() -> None:
+    """m6: the footnotes are the only links of a page."""
+    page = replace(
+        PAGE,
+        title="Loading [files](https://evil.example/t)",
+        claims=(
+            rc(
+                0,
+                "See https://evil.example/x and ![x](https://evil.example/p.png) <b>now</b>.",
+                (MAIN, 1, 2),
+                section="Links <script>",
+            ),
+            rc(1, "`get('https://api.example/v1')` calls it.", (MAIN, 3, 4)),
+        ),
+    )
+    text = render_page(REPO, page)
+    assert "evil.example" not in text
+    assert "<" not in text
+    assert "See (link removed) and x now.[^1]" in text
+    assert "`get('https://api.example/v1')` calls it." in text
 
 
 def test_blob_urls_quote_paths_and_drop_dot_git() -> None:

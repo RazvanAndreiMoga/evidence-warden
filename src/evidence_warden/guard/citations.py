@@ -1,9 +1,10 @@
 """Deterministic citation checks (spec: docs/specs/m2-write.md, scope 4).
 
 A claim is valid when every check passes. The first five checks are *location validity*: the
-cited lines exist at the indexed commit. `grounding` is stricter: what the claim puts in backticks
-must be visible in what it cites (see `backticked_refs`). `length` keeps a claim to one short
-sentence.
+cited lines exist at the indexed commit. `flagged` refuses lines that speak to an AI model
+(`injection.py`): a repository can't prove a claim by dictating it. `grounding` is stricter: what
+the claim puts in backticks must be visible in what it cites (see `backticked_refs`). `length`
+keeps a claim to one short sentence.
 """
 
 import re
@@ -21,13 +22,15 @@ MAX_CLAIM_CHARS = 300
 """A claim is one sentence of at most this many characters."""
 
 LOCATION_CHECKS = ("path", "range", "span", "blank", "count")
-CHECKS = (*LOCATION_CHECKS, "grounding", "length")
+CHECKS = (*LOCATION_CHECKS, "flagged", "grounding", "length")
 
 _BACKTICKED = re.compile(r"`([^`\n]+)`")
 _DOTTED_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*")
 
 EnclosingNames = Callable[[str, int, int], Iterable[str]]
 """(path, start, end) → names of the symbols (module, class, function) containing those lines."""
+FlaggedFn = Callable[[str], Iterable[int]]
+"""path → the file's lines that speak to an AI model."""
 _FILE_SUFFIX = re.compile(r"\.(?:py|pyi|toml|cfg|ini|txt|md|rst|ya?ml|json|lock)$")
 
 
@@ -125,6 +128,7 @@ def check_claim(
     citations: Sequence[Cited],
     files: Mapping[str, Sequence[str]],
     enclosing: EnclosingNames | None = None,
+    flagged: FlaggedFn | None = None,
 ) -> CheckResult:
     """Check one claim against the indexed files (`path` → its lines, as git counts them).
 
@@ -146,6 +150,16 @@ def check_claim(
         if error is not None:
             errors.append(CheckError(error[0], error[1], index))
             continue
+        hostile = _flagged_in(citation, flagged)
+        if hostile:
+            errors.append(
+                CheckError(
+                    "flagged",
+                    f"line {hostile[0]} of {citation.path} speaks to an AI model, so it proves "
+                    "nothing; cite lines of the code without it",
+                    index,
+                )
+            )
         cited_lines.extend(files[citation.path][citation.start - 1 : citation.end])
         if enclosing is not None:
             around.update(enclosing(citation.path, citation.start, citation.end))
@@ -159,6 +173,12 @@ def check_claim(
             CheckError("length", f"{len(text)} characters; a claim has at most {MAX_CLAIM_CHARS}")
         )
     return CheckResult(tuple(errors))
+
+
+def _flagged_in(citation: Cited, flagged: FlaggedFn | None) -> list[int]:
+    if flagged is None:
+        return []
+    return sorted(n for n in flagged(citation.path) if citation.start <= n <= citation.end)
 
 
 def _check_location(citation: Cited, files: Mapping[str, Sequence[str]]) -> tuple[str, str] | None:

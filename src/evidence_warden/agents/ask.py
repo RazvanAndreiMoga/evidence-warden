@@ -429,6 +429,7 @@ class Asker:
                 evidence=merge_shown(state.get("evidence", [])),
                 url=lambda p, s, e: blob_url(view.url, view.commit, p, s, e),
                 truncated=state.get("finish") == "length",
+                flagged=view.flagged,
             )
             result = AskResult(
                 ask_id=ask_id,

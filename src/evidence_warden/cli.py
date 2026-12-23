@@ -159,6 +159,9 @@ def _embedder(engine: Engine, settings: Settings) -> CachedEmbedder:
     )
 
 
+FLAGGED_SHOWN = 20
+
+
 @app.command()
 def index(
     repo: Annotated[str, typer.Argument(help="owner/name or https://github.com/owner/name")],
@@ -198,6 +201,11 @@ def index(
         f"  symbols   {summary.symbols}; edges {summary.edges}; calls resolved {resolved:.0%}"
     )
     typer.echo(f"  chunks    {summary.chunks}; secrets redacted {summary.redactions}")
+    typer.echo(f"  warnings  {len(summary.flagged)} lines speak to an AI model")
+    for place in summary.flagged[:FLAGGED_SHOWN]:
+        typer.echo(f"            {place}")
+    if len(summary.flagged) > FLAGGED_SHOWN:
+        typer.echo(f"            and {len(summary.flagged) - FLAGGED_SHOWN} more")
     typer.echo(
         f"  embedding {e.texts} texts: {e.cached} cached, {e.texts - e.cached} new "
         f"in {e.calls} calls ({e.tokens} tokens, {e.retries} retries)"
