@@ -33,6 +33,32 @@ uv run warden calibration run      # kappa and confusion matrix in evals/reports
 uv run warden calibration report   # rebuild that report from the saved labels, no model calls
 ```
 
+Asking questions, from the terminal or from your coding agent (spec: [m4-ask-mcp](docs/specs/m4-ask-mcp.md)):
+
+```sh
+uv run warden ask python-dotenv "Where does load_dotenv look for the .env file?" --alias cheap
+uv run warden serve          # /api/ask (server-sent events) and /mcp on 127.0.0.1:8000
+uv run warden golden check   # the golden questions still match the index
+```
+
+Every answer cites the lines it rests on. A citation of lines the agent never read is dropped, and an answer that keeps none becomes "Not enough evidence".
+
+The MCP server gives a coding agent the same read-only tools: search, symbols, callers and callees, line ranges, and the published claims with their labels. Claude Code finds it in [.mcp.json](.mcp.json) when you open this repository. For Cursor, put this in `~/.cursor/mcp.json`, with the path of your clone:
+
+```json
+{
+  "mcpServers": {
+    "evidence-warden": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--directory", "/path/to/EvidenceWarden",
+               "python", "-m", "evidence_warden.mcp_server"]
+    }
+  }
+}
+```
+
+A client that speaks streamable HTTP can use `http://127.0.0.1:8000/mcp` while `warden serve` runs.
+
 ## Read more
 
 - [AGENTS.md](AGENTS.md): how work is done here, by people and coding agents

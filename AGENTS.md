@@ -22,21 +22,26 @@ Add a dependency with `uv add <pkg>` (or `uv add --dev <pkg>`), never by editing
 
 ```
 src/evidence_warden/  the package: cli.py, config.py, llm.py (the only module that calls models),
-                      render.py (Markdown pages)
+                      render.py (Markdown pages), golden.py (golden questions and their checks)
   db/                 SQLAlchemy models and Alembic migrations
   index/              fetch, files, redact, parse, graph, chunk, embed, store, search, pipeline
-  agents/             planner, page writer and verifier (LangGraph), context packs, structured
-                      calls, store
+  agents/             planner, page writer, verifier and Ask agent (LangGraph), context packs,
+                      structured calls, store
   agents/prompts/     prompt files, one per role, versioned by content hash
-  guard/              deterministic checks: citations, fencing of repository data
+  tools/              the read-only tools shared by the Ask agent and the MCP server
+  api/                the HTTP app: /api/ask (server-sent events) and /mcp
+  mcp_server/         the MCP server (stdio via `python -m evidence_warden.mcp_server`, and HTTP)
+  guard/              deterministic checks: citations, answers, fencing of repository data
   calibration/        the verifier against the owner's labels: set, labeller, metrics, report
   obs/                cost reports
 tests/unit/           fast, no network, no Docker; run by `make check` (local git is fine)
-tests/integration/    @pytest.mark.integration, need `make up`; use their own databases
+tests/integration/    @pytest.mark.integration, need `make up`; use their own databases. Their
+                      file names must differ from the unit tests' (pytest imports both by name)
 tests/live/           @pytest.mark.live, real model calls; run by hand, never in CI
-tests/support/        helpers shared by the tests (throwaway git repositories)
+tests/support/        helpers shared by the tests (throwaway git repositories, a fake streaming
+                      model)
 evals/                repos.toml (pinned demo repositories), datasets/ (smoke set, calibration
-                      set and the owner's labels), reports/ (calibration)
+                      set, the owner's labels, golden questions), reports/ (calibration)
 infra/                docker-compose.yml, litellm/config.yaml (model aliases), later template.yaml (SAM)
 docs/specs/           one spec per feature, written before the code
 docs/adr/             architecture decisions

@@ -6,6 +6,16 @@ Format: **date: what happened.** Why it happened, and what was done about it.
 
 ---
 
+## 2026-12-23 (M4)
+
+- **The MCP SDK's 2.x release renamed the server class.** `mcp` 2.4.1 came out the day M4 started. `FastMCP` is now `mcp.server.mcpserver.MCPServer`, the HTTP app's session manager must run inside the host app's lifespan, and the server speaks protocol 2026-07-28 next to the older handshake versions. Examples written for 1.x don't run; the server was written against the 2.4.1 source.
+- **The MCP server took 15 s to start.** Claude Code starts the stdio server on demand, and `warden mcp` imported the whole CLI first: 12.3 s, 6.8 s of it LiteLLM, which the tools need only for the query embedding. `python -m evidence_warden.mcp_server` now imports only the server and loads the embedder on the first search. The server answers in 5.3 s; the first `search_code` then takes about 12 s more. `.mcp.json` starts the module directly.
+- **Real answers broke the citation parser.** Haiku cited `[src/dotenv/main.py:393, 442]`, two ranges with one path, which the first pattern rejected; a range without a path now takes the path before it. A line in bold, used as a heading, was flagged as an uncited paragraph; such lines now count as headings. Haiku also left the opening summary and the closing remark uncited, so both answers were `partial`; the prompt now asks for citations there too.
+- **Sonnet 5.5 rejects a forced tool choice.** `tool_choice: "any"` or a named tool returns 400, so the agent can't force a final tool call. It uses `auto`, and on the last allowed step `none` with a note asking for the answer, which the proxy accepts.
+- **Two test files with the same name can't coexist.** pytest imports test files by bare name when the folders have no `__init__.py`, so `tests/integration/test_ask.py` would clash with `tests/unit/test_ask.py`. The integration file is `test_ask_db.py`, and AGENTS.md says why.
+- **The golden questions come from fewer places than planned.** python-dotenv has Discussions turned off, so its questions come from issues. Several threads in all three repositories describe behaviour that changed before the pinned releases: `KEY= # comment`, `dotenv run --no-override` and HTTPBearer's status code. Reference answers follow the code at the pin, and each such item says so in `note`.
+- **The live Ask check ran into an empty Anthropic balance.** All nine `asker` calls got HTTP 400 ("credit balance is too low"), and so did the proxy's fallback to `cheap`: both aliases bill the same Anthropic account, so the fallback can't help when that account is empty. Nothing was spent, and each failed call was recorded as a failed run, as designed. A11 waits for a top-up.
+
 ## 2026-12-21 (M3)
 
 - **OpenRouter was almost out of credit, and the error said otherwise.** The first verifier probe failed with HTTP 402: OpenRouter checks `max_tokens` against the balance before the call ("You requested up to 4000 tokens, but can only afford 3985"). The proxy retried it twice although it cannot succeed, and LiteLLM's error mapping then raised its own `TypeError` (`APIError.__init__() missing … 'status_code'`), which buried the real message. The probes ran with a smaller `max_tokens`; the full runs wait for a top-up.
