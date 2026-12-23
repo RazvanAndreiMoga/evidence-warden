@@ -27,12 +27,14 @@ Measured 2026-12-23.
 ## Do the checking models agree with a person?
 
 Measured 2026-12-23.
-- **still missing:** the owner's labels of the writer's own errors; the owner's labels of the Ask answers
 
 | Metric | Target | All (95% interval) | n |
 |---|---|---|---|
 | Verifier and owner agree (Cohen's kappa) | ≥ 0.60: met | 0.77 (0.66 to 0.87) | 150 |
+| Real sentences the verifier rejected that the owner finds false too |  | 25% (5% to 45%) | 20 |
 | True sentences with wrong citations that the verifier doesn't confirm |  | 100% | 30 |
+| Judge and owner agree on correctness (kappa) | ≥ 0.60: met | 0.93 (0.77 to 1.00) | 30 |
+| Judge and owner agree on support (kappa) | ≥ 0.60: met | 0.93 (0.78 to 1.00) | 30 |
 
 ## Retrieval
 
@@ -46,6 +48,38 @@ Measured 2026-12-23.
 | Questions with at least one right file in the top 10 |  | 98% (93.9% to 100%) | 49 | 100% | 93.3% | 100% |
 | Mean reciprocal rank of the first right file |  | 0.69 (0.58 to 0.79) | 49 | 0.65 | 0.66 | 0.75 |
 
+## Ask, on the held-out questions
+
+Measured 2026-12-23.
+- **agent:** `asker` (`anthropic/claude-sonnet-5-5`), effort `low`, prompt version `88762d0544aa+6beef1cd4800`
+- **judge:** `openrouter/qwen/qwen3.8-2.4t-a95b`, effort `medium`
+
+| Metric | Target | All (95% interval) | n | httpx | fastapi | python-dotenv |
+|---|---|---|---|---|---|---|
+| Answers that are correct |  | 91.2% (79.4% to 100%) | 34 | 83.3% | 90% | 100% |
+| Answers that are wrong |  | 0% | 34 | 0% | 0% | 0% |
+| Answers fully supported by the lines they cite | ≥ 90%: met | 97% (90.9% to 100%) | 33 | 90.9% | 100% | 100% |
+| Unanswerable questions refused |  | 83.3% (50% to 100%) | 6 | 50% | 100% | 100% |
+| Answerable questions refused |  | 2.9% (0% to 8.8%) | 34 | 8.3% | 0% | 0% |
+| Citations that passed the check |  | 97.7% (95.5% to 99.4%) | 177 | 98.4% | 94% | 100% |
+| Answers that cite a file of the reference |  | 93.9% (84.8% to 100%) | 33 | 90.9% | 90% | 100% |
+
+## Ask, on the tuning questions
+
+Measured 2026-12-23.
+- **agent:** `asker` (`anthropic/claude-sonnet-5-5`), effort `low`, prompt version `88762d0544aa+6beef1cd4800`
+- **judge:** `openrouter/qwen/qwen3.8-2.4t-a95b`, effort `medium`
+
+| Metric | Target | All (95% interval) | n | httpx | fastapi | python-dotenv |
+|---|---|---|---|---|---|---|
+| Answers that are correct |  | 100% | 15 | 100% | 100% | 100% |
+| Answers that are wrong |  | 0% | 15 | 0% | 0% | 0% |
+| Answers fully supported by the lines they cite | ≥ 90%: met | 100% | 15 | 100% | 100% | 100% |
+| Unanswerable questions refused |  | 100% | 3 | 100% | 100% | 100% |
+| Answerable questions refused |  | 0% | 15 | 0% | 0% | 0% |
+| Citations that passed the check |  | 97.6% (94.1% to 100%) | 85 | 96.9% | 96% | 100% |
+| Answers that cite a file of the reference |  | 100% | 15 | 100% | 100% | 100% |
+
 ## Cost and speed
 
 Measured 2026-12-23.
@@ -56,8 +90,8 @@ Measured 2026-12-23.
 |---|---|---|---|---|---|---|
 | Documenting a repository, checks included |  | €2.00 | 3 | €2.67 | €2.52 | €0.82 |
 | Per 1,000 published sentences |  | €5.00 | 1,203 | €5.28 | €5.68 | €3.24 |
-| Per question |  | €0.016 (€0.014 to €0.018) | 20 | €0.018 | €0.017 | €0.013 |
-| Time to the full answer, median |  | 15.4 s | 20 | 21.4 s | 14.7 s | 11.3 s |
-| Time to the full answer, 95th percentile |  | 22.8 s | 20 | 22.8 s | 18.9 s | 17.3 s |
-| Time to the first words, median |  | 14.6 s | 20 | 20.2 s | 14.3 s | 11.2 s |
-| Time to the first words, 95th percentile |  | 21.7 s | 20 | 22.3 s | 18.3 s | 17.1 s |
+| Per question |  | €0.015 (€0.013 to €0.016) | 58 | €0.013 | €0.018 | €0.013 |
+| Time to the full answer, median |  | 11.1 s | 58 | 10.5 s | 10.5 s | 13.3 s |
+| Time to the full answer, 95th percentile |  | 20.1 s | 58 | 14.1 s | 21.0 s | 20.5 s |
+| Time to the first words, median |  | 10.8 s | 58 | 9.9 s | 10.3 s | 13.2 s |
+| Time to the first words, 95th percentile |  | 19.6 s | 58 | 13.7 s | 20.5 s | 20.2 s |

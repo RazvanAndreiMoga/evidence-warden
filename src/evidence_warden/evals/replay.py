@@ -200,6 +200,9 @@ class Case:
         # Thinking blocks are signed, large and never read again.
         for extra in ("thinking_blocks", "reasoning_content", "provider_specific_fields"):
             message.pop(extra, None)
+        # The provider's ids look like secrets to the commit hook; any unique ones will do.
+        for number, tool_call in enumerate(message.get("tool_calls") or [], 1):
+            tool_call["id"] = f"call_{call}_{number}"
         self.tape.responses[key] = Response(
             case,
             role,

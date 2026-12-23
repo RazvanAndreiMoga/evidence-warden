@@ -57,7 +57,7 @@ Questions about an indexed repository get short answers that cite the lines of c
    - **Model calls:**
      - **Count:** at most `MAX_STEPS = 8` per question, each streamed (scope 5), with `max_tokens` 8,000.
      - **The last allowed call** is sent with `tool_choice: "none"` and a note that the step limit has been reached, so it must answer.
-     - **Effort:** `reasoning_effort` is always sent; the default is `medium`. Anthropic recommends `medium` as the starting point for multistep tool use on Sonnet 5.5. M5 tunes it with the judge.
+     - **Effort:** `reasoning_effort` is always sent; the default is `low` since M5 tuned it with the judge ([m5-evals](m5-evals.md), Result). M4 used `medium`, which Anthropic recommends as the starting point for multistep tool use on Sonnet 5.5.
      - **No sampling parameters.**
    - **Tool calls:**
      - **Execution:** the calls of one step run in order, and each result goes back to the model.

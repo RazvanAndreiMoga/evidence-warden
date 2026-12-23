@@ -64,6 +64,22 @@ def test_only_the_ask_alias_falls_back(config: dict[str, Any]) -> None:
     assert not (sources | targets) & NO_FALLBACK
 
 
+def test_qwen_never_goes_to_the_provider_that_ignores_the_schema(
+    deployments: dict[str, dict[str, Any]],
+) -> None:
+    qwen = [
+        e["litellm_params"]
+        for e in deployments.values()
+        if "/qwen/" in e["litellm_params"]["model"]
+    ]
+    assert len(qwen) == 2
+    for params in qwen:
+        assert params["extra_body"]["provider"] == {
+            "require_parameters": True,
+            "ignore": ["alibaba"],
+        }
+
+
 def _family(entry: dict[str, Any]) -> str:
     """The model's maker: `anthropic/claude-...` -> anthropic, `openrouter/qwen/...` -> qwen."""
     parts = entry["litellm_params"]["model"].split("/")

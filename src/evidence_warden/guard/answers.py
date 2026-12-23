@@ -32,7 +32,11 @@ _IMAGE = re.compile(r"!\[([^\]\n]*)\]\([^)\n]*\)")
 _LINK = re.compile(r"\[([^\]\n]+)\]\([^)\n]*\)")
 _LINK_DEFINITION = re.compile(r"^[ \t]*\[[^\]\n]+\]:[ \t]*\S+.*$", re.MULTILINE)
 _HTML = re.compile(r"</?[A-Za-z!][^<>\n]*>")
-_URL = re.compile(r"\b(?:https?|ftp|file|javascript|data):[^\s)\]>]+", re.IGNORECASE)
+_URL = re.compile(
+    r"\b(?:(?:https?|ftp|file):/|www\.|javascript:(?![*_])|data:[\w.+/;=-]*,)[^\s)\]>]+",
+    re.IGNORECASE,
+)
+"""Prose such as "**Empty data:** it returns" must not match."""
 _PLACEHOLDER = re.compile("\x00(\\d+)\x00")
 _EMPHASIS_HEADING = re.compile(r"^(\*\*|__)[^*_\n]{1,80}\1:?$")
 """A line that is only bold text, used as a heading."""

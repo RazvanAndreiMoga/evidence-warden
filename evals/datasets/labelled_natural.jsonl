@@ -1,0 +1,45 @@
+{"item": "nat-001", "label": "confirmed", "note": "Lines 186-195: the signature and the docstring say exactly this.", "labelled_at": "2026-12-23T14:13:33+00:00"}
+{"item": "nat-002", "label": "confirmed", "note": "Lines 113-118 show the four fields; that FieldInfo is Pydantic's is not in the cited lines, but the file is the Pydantic v2 layer.", "labelled_at": "2026-12-23T14:13:33+00:00"}
+{"item": "nat-003", "label": "confirmed", "note": "Lines 482-495 show both JSON cases and the raw-bytes fallback (for a non-empty body, line 479).", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-004", "label": "plausible", "note": "Lines 594 and 1307 show the subclassing; what BaseClient holds is not in the cited lines.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-005", "label": "confirmed", "note": "Lines 202, 208 and 216.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-006", "label": "confirmed", "note": "Lines 107 and 113 define both methods.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-007", "label": "confirmed", "note": "The comment on lines 228-229 says so.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-008", "label": "confirmed", "note": "Borderline. Lines 369-373 walk back past the module's own frames; they also skip frames whose file doesn't exist, a rare case the claim leaves out.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-009", "label": "plausible", "note": "Lines 424-430 show the return and the raise; the 401 status is set in make_not_authenticated_error, which the cited lines don't show.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-010", "label": "confirmed", "note": "Lines 37-39; isinstance also accepts a subclass, a nuance the claim leaves out.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-011", "label": "confirmed", "note": "Lines 197-207; the code also requires that data was given (not None).", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-012", "label": "confirmed", "note": "Lines 45-58.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-013", "label": "confirmed", "note": "Lines 58-67.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-014", "label": "confirmed", "note": "Lines 776 and 816-831: the loop, the recursive call, errors.extend and continue.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-015", "label": "confirmed", "note": "Lines 150-155.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-016", "label": "contradicted", "note": "Line 459: keys are coerced with str(k); only the values go through primitive_value_to_str.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-017", "label": "confirmed", "note": "The docstring on line 230 says so.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-018", "label": "confirmed", "note": "Lines 394 and 406.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-019", "label": "confirmed", "note": "Lines 440-442.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-020", "label": "confirmed", "note": "Lines 311-322.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-021", "label": "confirmed", "note": "Lines 1324-1326.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-022", "label": "contradicted", "note": "Lines 216 and 219 print only when verbose is true, and verbose defaults to False (line 213); the claim states the printing without that condition.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-023", "label": "confirmed", "note": "Lines 519-528 and 538-544.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-024", "label": "confirmed", "note": "Lines 62-73.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-025", "label": "contradicted", "note": "Lines 306-308: with override true, os.environ is applied first and the file's values second, so the file's values win; the claim has it reversed.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-026", "label": "confirmed", "note": "Lines 234-236 and 244-246.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-027", "label": "confirmed", "note": "Lines 798-814.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-028", "label": "confirmed", "note": "Lines 3208-3224: responses, tags, dependencies and callbacks are merged; response class and unique-id function are the per-route value or else the router's default, which 'merges' covers loosely.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-029", "label": "confirmed", "note": "Lines 106-108; values that are None are not printed at all.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-030", "label": "confirmed", "note": "Lines 268-277.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-031", "label": "contradicted", "note": "Not any other exception: lines 516-519 raise a body-limit error as itself, and a JSONDecodeError becomes a validation error just above (lines 496-511).", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-032", "label": "confirmed", "note": "Lines 35-36.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-033", "label": "confirmed", "note": "Lines 144, 322 and 412.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-034", "label": "plausible", "note": "Lines 1292-1323 show the validation and the call; whether every option is passed depends on the parameter list (lines 1260-1289), which is not shown.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-035", "label": "confirmed", "note": "Lines 51-56.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-036", "label": "confirmed", "note": "Lines 184-211.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-037", "label": "contradicted", "note": "Borderline. Line 432 accepts an empty path, the usual case for an absolute URL, and the error message says 'empty or begin with /'; the claim says every path that doesn't start with / is rejected.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-038", "label": "confirmed", "note": "Lines 158 and 168-169.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-039", "label": "confirmed", "note": "Lines 47-51.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-040", "label": "confirmed", "note": "Lines 5 and 720, with the parametrize decorator on line 8.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-041", "label": "plausible", "note": "The three classes are shown, but not that MultipartStream is built from DataField and FileField items: its __init__ body is not cited.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-042", "label": "confirmed", "note": "Borderline. Lines 372-378; with a pending trailing CR and an empty buffer it returns [''] and not [], a rare case the claim leaves out.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-043", "label": "confirmed", "note": "Lines 67-72; this branch is also reached only when no stream was given (line 65).", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-044", "label": "confirmed", "note": "Lines 837-860.", "labelled_at": "2026-12-23T14:13:34+00:00"}
+{"item": "nat-045", "label": "confirmed", "note": "Lines 382-385.", "labelled_at": "2026-12-23T14:13:34+00:00"}

@@ -118,3 +118,5 @@ Rationale for the choices that weren't obvious:
 - **2026-12-20:** `judge` moved from `claude-fable-5-2` to `claude-opus-5-5`, for cost, before any eval ran.
 - **2026-12-20:** `judge` moved from `claude-opus-5-5` to `qwen3.8-2.4t-a95b`, before any eval ran: family bias matters more than size here (see rationale). M5 confirms the choice by measurement.
 - **2026-12-23:** added `judge-alt` and `judge-ref`, so that M5 can compare the judge candidates without editing the config between runs.
+- **2026-12-23:** the judge stays on Qwen 3.8. The rule, fixed before any label existed, asked for a kappa of at least 0.6 on both labels; it reached 0.93 on both, so the other two candidates were not run. OpenRouter must not send Qwen to Alibaba's endpoint, which ignores the output schema.
+- **2026-12-23:** `asker` runs at `low` effort, chosen on the 18 tuning questions (rule 5; spec m5-evals).

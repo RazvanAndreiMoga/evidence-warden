@@ -68,7 +68,7 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
   - `groundedness`: **supported**, **partly** or **unsupported**: do the cited lines show what the answer states?
 - **The judge set** (30 answers, 10 per repository, each to a different golden question): 10 from `asker`, 10 from `cheap` at `low` effort, and 10 `asker` answers in which `cheap` made one fact false (prompt `answer_alterer.md`). Weak and altered answers are there because an agreement score needs wrong answers too.
 - **Labelling** works like M3's: in the terminal, blind to the answer's origin, saved after each answer, resumable.
-- **Candidates**, all at `medium` effort: `judge` (Qwen 3.8), `judge-alt` (GPT-6.3 Astra), and `judge-ref` (Claude Opus 5.5), a same-family reference that can't be chosen while `asker` is a Claude model.
+- **Candidates**, all at `medium` effort, compared in this order until the rule decides: `judge` (Qwen 3.8), `judge-alt` (GPT-6.3 Astra), and `judge-ref` (Claude Opus 5.5), a same-family reference that can't be chosen while `asker` is a Claude model.
 - **The rule, fixed before the labels exist:** Qwen stays the judge if its kappa with the owner is at least 0.6 on both labels. If not, the candidate outside the Claude family with the higher mean kappa becomes `judge`. If neither reaches 0.6, the results table says so next to every judged number.
 - **Report:** `evals/reports/judge.md` with both kappas and their intervals, both confusion matrices, the altered answers each candidate caught, and cost.
 
@@ -167,7 +167,7 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 | E9 | Against the Compose Postgres: migration 0005 matches the models; a rewrite keeps the history and the page shows the new sentence; both contradicted rates; `eval_results` rows; costs list rewrites | `tests/integration/test_evals_db.py` |
 | E10 | CLI: help of the new commands, refusals (existing set, unverified claims, no keys) before any model call | `tests/unit/test_cli.py` |
 | E11 | **Rewrite run** (live, about $0.70): all three repositories; contradicted before and after | manual |
-| E12 | **Judge chosen** (live, about $5): 30 answers labelled by the owner, three candidates compared, the rule applied | manual |
+| E12 | **Judge chosen** (live): 30 answers labelled, Qwen graded, the rule applied. The other candidates run only if the rule needs them | manual |
 | E13 | **Ask tuned and scored** (live, about $3.40): tuning runs, then all 58 questions with the chosen setting | manual |
 | E14 | **Gate done-when:** green on this milestone's pull request, red on a deliberately broken one | manual |
 
@@ -186,4 +186,23 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 - **File recall can't see a broken ranking.** With both candidate lists reversed before they are merged, file recall@10 on httpx went *up*, from 85.3% to 88.2%, while evidence recall@10 fell from 71.4% to 49.1%. On python-dotenv, evidence recall fell from 62.2% to 14.7%. The gate therefore limits both.
 - **Rounded embeddings rank the same.** With one byte per dimension and exact search, the gate's four recall values equal the published ones, and the file is 1.6 MB.
 
-Still to come: the gate's recordings and thresholds, the judge (E12), the tuned Ask agent (E13) and the broken pull request (E14).
+**The judge (E12): Qwen 3.8 stays.** Its kappa is 0.93 on correctness and 0.93 on support, above the 0.6 the rule asks for, and it caught 10 of the 10 altered answers ($0.35, [judge.md](../../evals/reports/judge.md)). `judge-alt` and `judge-ref` were not run: they would have cost about $3 and could not have changed the choice.
+
+**The Ask agent (E13): a new prompt at `low` effort.** The old prompt's partly correct answers said "I didn't read …" about code the agent still had steps left to read. The new one asks it to check the question part by part before it answers. All five settings on the 18 tuning questions:
+
+| Prompt | Effort | Correct | Supported | Refused the unanswerable | Every paragraph cited | Per question |
+|---|---|---|---|---|---|---|
+| M4 | medium | 12 of 15 | 15 | 3 of 3 | 1 of 15 | $0.0173 |
+| **new** | **low** | **15 of 15** | **15** | **3 of 3** | **4 of 15** | **$0.0153** |
+| new | medium | 14 of 15 | 14 | 3 of 3 | 4 of 15 | $0.0174 |
+| new | high | 15 of 15 | 15 | 2 of 3 | 4 of 15 | $0.0358 |
+| new, with the answer's shape next to the question | low | 13 of 15 | 14 | 2 of 3 | 6 of 15 | $0.0169 |
+
+- By the rule, the three efforts of the new prompt are tied on correct answers, `medium` loses on support, and `low` is the cheapest. With 15 answers, one answer more or less is noise, so this shows that `low` is good enough, not that it is better.
+- **On the 40 held-out questions:** 91.2% correct (31 of 34), none wrong, 97.0% fully supported, 5 of 6 unanswerable ones refused.
+- **The sixth refusal** said "Not enough evidence" in its second paragraph, after a sentence about what it had found. The check looks only at the start of an answer, so it counts as answered.
+- **Uncited opening summaries remain.** Most answers still have one uncited paragraph, usually the first. The reader sees it marked.
+
+**The gate:** 17 metrics, about a minute, no model call. Two runs gave identical tables. With the ranking reversed, 6 metrics fail: three of the four recall values and three of the four Ask values, because the recorded answers cite lines the broken search never showed.
+
+Still to come: the broken pull request (E14).

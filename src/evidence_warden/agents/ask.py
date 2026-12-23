@@ -47,7 +47,7 @@ MAX_STEPS = 8
 MAX_TOOL_CALLS = 20
 STEP_MAX_TOKENS = 8_000
 MAX_QUESTION_CHARS = 500
-DEFAULT_EFFORT = "medium"
+DEFAULT_EFFORT = "low"
 
 StreamFn = Callable[..., Iterator[Any]]
 CollectFn = Callable[[Sequence[Any], Sequence[Mapping[str, Any]]], llm.Collected]

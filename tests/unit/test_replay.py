@@ -127,7 +127,7 @@ def record(monkeypatch: pytest.MonkeyPatch, path: Path) -> None:
     """Two cases: `page` makes two structured calls, `ask:q1` calls a tool and then answers."""
     monkeypatch.setattr(llm, "complete", FakeStructured(lambda n, _: json.dumps({"call": n})))
     tool_call = {
-        "id": "t1",
+        "id": "toolu_provider_id",
         "type": "function",
         "function": {"name": "search_code", "arguments": '{"query": "x"}'},
     }
@@ -191,7 +191,8 @@ def test_a_recording_leaves_out_what_is_never_read_again(
     path = tmp_path / "responses.jsonl"
     record(monkeypatch, path)
     text = path.read_text(encoding="utf-8")
-    assert "tool_calls" in text
+    assert '"id": "call_1_1"' in text
+    assert "toolu_" not in text
     assert "thinking_blocks" not in text
     assert "provider_specific_fields" not in text
 

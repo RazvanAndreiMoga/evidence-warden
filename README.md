@@ -16,13 +16,18 @@ The three demo repositories are pinned to one commit each, and every number belo
 | Contradicted at the first check |  | 5.1% (3.9% to 6.4%) | 1,204 | 5.3% | 5.9% | 3.5% |
 | Contradicted after rewriting (not published) | ≤ 2%: met | 0.1% (0% to 0.2%) | 1,204 | 0% | 0.2% | 0% |
 | Verifier and owner agree (Cohen's kappa) | ≥ 0.60: met | 0.77 (0.66 to 0.87) | 150 | - | - | - |
+| Judge and owner agree on correctness (kappa) | ≥ 0.60: met | 0.93 (0.77 to 1.00) | 30 | - | - | - |
+| Judge and owner agree on support (kappa) | ≥ 0.60: met | 0.93 (0.78 to 1.00) | 30 | - | - | - |
 | Files that answer a question found in the top 10 (Recall@10) | ≥ 80%: met | 86.7% (79.3% to 93.5%) | 49 | 85.3% | 76.7% | 97.1% |
 | Exact line ranges found in the top 10 |  | 64% (54.8% to 72.6%) | 49 | 71.4% | 57.8% | 62.2% |
+| Answers that are correct |  | 91.2% (79.4% to 100%) | 34 | 83.3% | 90% | 100% |
+| Answers fully supported by the lines they cite | ≥ 90%: met | 97% (90.9% to 100%) | 33 | 90.9% | 100% | 100% |
+| Unanswerable questions refused |  | 83.3% (50% to 100%) | 6 | 50% | 100% | 100% |
 | Documenting a repository, checks included |  | €2.00 | 3 | €2.67 | €2.52 | €0.82 |
 | Per 1,000 published sentences |  | €5.00 | 1,203 | €5.28 | €5.68 | €3.24 |
-| Per question |  | €0.016 (€0.014 to €0.018) | 20 | €0.018 | €0.017 | €0.013 |
-| Time to the full answer, median |  | 15.4 s | 20 | 21.4 s | 14.7 s | 11.3 s |
-| Time to the full answer, 95th percentile |  | 22.8 s | 20 | 22.8 s | 18.9 s | 17.3 s |
+| Per question |  | €0.015 (€0.013 to €0.016) | 58 | €0.013 | €0.018 | €0.013 |
+| Time to the full answer, median |  | 11.1 s | 58 | 10.5 s | 10.5 s | 13.3 s |
+| Time to the full answer, 95th percentile |  | 20.1 s | 58 | 14.1 s | 21.0 s | 20.5 s |
 
 Measured 2026-12-23. All metrics, and how they are defined: [evals/reports/results.md](evals/reports/results.md).
 <!-- results:end -->
