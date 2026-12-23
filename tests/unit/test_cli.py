@@ -14,7 +14,9 @@ from evidence_warden.agents.planner import PageSpec
 from evidence_warden.agents.structured import RunRecord
 from evidence_warden.agents.writer import PageResult
 from evidence_warden.config import get_settings
+from evidence_warden.db.session import SchemaMissingError
 from evidence_warden.doctor import CheckResult
+from evidence_warden.index import pipeline
 from evidence_warden.index.search import SearchError
 
 runner = CliRunner()
@@ -340,6 +342,44 @@ def test_ask_on_an_unindexed_repo_fails_before_any_model_call(
     assert result.exit_code == 1
     assert "ask failed: 'a/b' is not indexed" in plain(result.output)
     assert "Traceback" not in result.output
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["index", "a/b"],
+        ["search", "a/b", "q"],
+        ["write", "a/b"],
+        ["verify", "a/b"],
+        ["render", "a/b"],
+        ["costs", "a/b"],
+        ["calibration", "label"],
+        ["calibration", "run"],
+        ["calibration", "report"],
+        ["ask", "a/b", "q"],
+        ["serve"],
+        ["golden", "check"],
+    ],
+    ids=" ".join,
+)
+def test_an_outdated_database_stops_every_command_with_a_hint(
+    monkeypatch: pytest.MonkeyPatch, command: list[str]
+) -> None:
+    def outdated(*_: object) -> None:
+        raise SchemaMissingError("this code needs 0004: run `make migrate` first")
+
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli, "require_schema", outdated)
+    monkeypatch.setattr(pipeline, "require_schema", outdated)
+    for name in ("stream", "complete", "embed"):
+        monkeypatch.setattr(llm, name, _no_model_calls)
+    monkeypatch.setattr(llm, "alias_model", lambda alias, **_: f"test/{alias}")
+    result = runner.invoke(cli.app, command)
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)  # not a traceback
+    text = " ".join(plain(result.output).split())
+    assert "failed: " in text
+    assert "run `make migrate` first" in text
 
 
 @pytest.mark.parametrize("question", ["", "x" * 501])

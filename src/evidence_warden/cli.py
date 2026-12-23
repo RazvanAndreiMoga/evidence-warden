@@ -207,7 +207,7 @@ def search(
             k=k,
             expand=expand,
         )
-    except SearchError as exc:
+    except (SearchError, SchemaMissingError) as exc:
         typer.echo(f"search failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     typer.echo(f"{result.repo} @ {result.commit[:12]}")
@@ -283,7 +283,7 @@ def write(
     try:
         require_schema(engine)
         view = load_repo_view(engine, repo)
-    except SearchError as exc:
+    except (SearchError, SchemaMissingError) as exc:
         typer.echo(f"write failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     slugs = [s.strip() for s in pages.split(",") if s.strip()] if pages is not None else None
@@ -392,7 +392,7 @@ def verify(
     try:
         require_schema(engine)
         view = load_repo_view(engine, repo)
-    except SearchError as exc:
+    except (SearchError, SchemaMissingError) as exc:
         typer.echo(f"verify failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     if alias is VerifierAlias.CHEAP:
@@ -520,7 +520,7 @@ def calibration_build(
                     record_run(engine, job_id, views[view.name].repo_id, record)
 
         items = build_set(sources, alter, seed=seed, per_repo=per_repo, altered=altered)
-    except (SearchError, CalibrationError) as exc:
+    except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"build failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     write_items(SET_PATH, items)
@@ -539,7 +539,7 @@ def calibration_label() -> None:
         require_schema(engine)
         items = read_items(SET_PATH)
         views = _views_for(engine, items)
-    except (SearchError, CalibrationError) as exc:
+    except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"label failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     if isinstance(sys.stdout, io.TextIOWrapper):
@@ -578,7 +578,7 @@ def calibration_run(
         items = read_items(SET_PATH)
         labels = read_labels(LABELS_PATH)
         views = _views_for(engine, items)
-    except (SearchError, CalibrationError) as exc:
+    except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"calibration failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     if alias is VerifierAlias.CHEAP:
@@ -617,7 +617,7 @@ def calibration_report(
         items = read_items(SET_PATH)
         labels = read_labels(LABELS_PATH)
         run = saved_run(engine, items, path, alias.value, effort.value)
-    except (SearchError, CalibrationError) as exc:
+    except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"report failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     report = CalibrationReport(run, items, labels, stored_labels(engine, items))
@@ -846,7 +846,7 @@ def render(
     try:
         require_schema(engine)
         repo_info, pages = load_pages(engine, repo)
-    except SearchError as exc:
+    except (SearchError, SchemaMissingError) as exc:
         typer.echo(f"render failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     if not pages:
@@ -868,7 +868,7 @@ def costs(
     try:
         require_schema(engine)
         report = cost_report(engine, repo)
-    except SearchError as exc:
+    except (SearchError, SchemaMissingError) as exc:
         typer.echo(f"costs failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     rate = settings.usd_per_eur
