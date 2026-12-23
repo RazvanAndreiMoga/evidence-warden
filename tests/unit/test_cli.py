@@ -359,6 +359,9 @@ def test_ask_on_an_unindexed_repo_fails_before_any_model_call(
         ["judge", "build"],
         ["judge", "label"],
         ["judge", "compare"],
+        ["eval", "run"],
+        ["eval", "ask"],
+        ["eval", "record"],
         ["calibration", "label"],
         ["calibration", "run"],
         ["calibration", "report"],
@@ -443,12 +446,17 @@ def test_golden_check_reports_a_missing_file_before_the_database(
         (["judge", "build"], ["--seed", "--per-repo", "--effort"]),
         (["judge", "label"], []),
         (["judge", "compare"], ["--alias", "--effort", "--concurrency"]),
+        (["eval", "run"], ["--suite", "--concurrency"]),
+        (["eval", "ask"], ["--effort", "--split", "--concurrency"]),
+        (["eval", "gate"], ["no model is called"]),
+        (["eval", "record"], ["about $0.02"]),
+        (["eval", "report"], ["without running anything"]),
     ],
 )
 def test_m5_commands_have_help(command: list[str], options: list[str]) -> None:
     result = runner.invoke(cli.app, [*command, "--help"])
     assert result.exit_code == 0
-    text = plain(result.output)
+    text = " ".join(plain(result.output).split())
     for option in options:
         assert option in text
 
@@ -508,6 +516,14 @@ def test_judge_build_refuses_to_replace_an_existing_set(
     assert result.exit_code == 1
     assert "delete it yourself" in " ".join(plain(result.output).split())
     assert existing.read_text() == "{}\n"
+
+
+def test_eval_report_needs_results(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli_evals, "read_results", dict)
+    monkeypatch.setattr(cli_evals, "publish", _no_model_calls)
+    result = runner.invoke(cli.app, ["eval", "report"])
+    assert result.exit_code == 1
+    assert "run `warden eval run` first" in " ".join(plain(result.output).split())
 
 
 def test_judge_compare_refuses_an_unknown_candidate(monkeypatch: pytest.MonkeyPatch) -> None:

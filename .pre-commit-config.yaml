@@ -6,6 +6,8 @@ repos:
     hooks:
       - id: check-added-large-files
         args: ["--maxkb=500"]
+        # The CI gate's recorded embeddings, 1.6 MB (docs/specs/m5-evals.md, scope 6).
+        exclude: ^evals/gate/embeddings\.zip$
       - id: check-merge-conflict
       - id: check-toml
       - id: check-yaml

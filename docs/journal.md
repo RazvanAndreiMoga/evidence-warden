@@ -6,6 +6,16 @@ Format: **date: what happened.** Why it happened, and what was done about it.
 
 ---
 
+## 2026-12-23 (M5)
+
+- **Reversing the search results made file recall go up.** To see whether the CI gate would notice a broken ranking, both lists of 50 candidates (by embedding and by text) were reversed before they were merged. File recall@10 on httpx rose from 85.3% to 88.2%: with so many candidates, some chunk of the right file nearly always reaches the top 10. Recall of the exact line ranges fell from 71.4% to 49.1%, and on python-dotenv from 62.2% to 14.7%. The gate has a threshold for each, and the results table shows both.
+- **17 of 30 judge calls failed with "the parser is already in use".** tree-sitter's parser was shared by all threads, and grading four answers at a time parsed files in parallel. Each thread now has its own parser, and a test that fails without the fix keeps it that way. `warden serve` was never affected: its tools don't parse anything.
+- **A judge candidate cost $0.** GPT-6.3 Astra is missing from LiteLLM's bundled price map, like Qwen before it. Its prices are now explicit in the proxy's config, and the test that every alias has a price covers it.
+- **The first definition of "unsupported" was too harsh.** One contradicted detail made a whole answer `unsupported`, so a good answer with one wrong side remark got the worst grade. `partly` now covers a contradicted secondary statement. The prompt changed before the owner labelled anything, because the owner labels by the same words.
+- **Saved Ask answers would have outlived a change of the tools.** Their file was named after the prompt only, so new tool descriptions would have been scored with old answers. The name now holds both versions.
+- **A gate metric could be "not a number".** With every recorded answer refused, "cites a golden file" was a mean over nothing. It now counts a refused question as not citing its file. A test that replays invented citations found it.
+- **The Anthropic balance ran out again**, this time in the gate's first recording. `warden eval record` crashed with a traceback of several screens around one useful sentence. It now prints that sentence and leaves the old recordings alone.
+
 ## 2026-12-23 (M4)
 
 - **The MCP SDK's 2.x release renamed the server class.** `mcp` 2.4.1 came out the day M4 started. `FastMCP` is now `mcp.server.mcpserver.MCPServer`, the HTTP app's session manager must run inside the host app's lifespan, and the server speaks protocol 2026-07-28 next to the older handshake versions. Examples written for 1.x don't run; the server was written against the 2.4.1 source.

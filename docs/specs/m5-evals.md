@@ -33,6 +33,8 @@ Measure every part of EvidenceWarden, publish the numbers, and stop a pull reque
 
 ### 2. Suites (`warden eval run [--suite NAME]…`)
 
+Without `--suite` it runs every suite except `ask`, the only one that costs money.
+
 Every rate has a 95% percentile bootstrap interval (2,000 resamples, seed 2026), over questions or claims. Every metric is reported per repository and for all three together.
 
 | Suite | Metrics | Source | Cost |
@@ -46,7 +48,8 @@ Every rate has a 95% percentile bootstrap interval (2,000 resamples, seed 2026),
 
 - **Recall@10** is the share of a question's golden files that appear among the files of the top 10 chunks, averaged over questions.
 - **Evidence recall@10** is the share of a question's evidence ranges that overlap a top-10 chunk. It is stricter: a file can be found through the wrong function.
-- **`ask` answers** are saved in `evals/reports/ask/<alias>-<effort>-<prompt>.jsonl`, and grades next to them. An interrupted run continues where it stopped. Asks and runs are also recorded in the database, with source `eval`.
+- **`ask` has two groups:** the 40 held-out questions are published as `ask`, the 18 tuning questions (scope 5) as `ask-tuning`.
+- **`ask` answers** are saved in `evals/reports/ask/<alias>-<effort>-<prompt>-<tools>.jsonl`, and grades next to them, so a change of the prompt or of the tool descriptions starts a new file. An interrupted run continues where it stopped. Asks and runs are also recorded in the database, with source `eval`.
 - **Correct** and **supported** use the judge's labels (scope 4) on answers to answerable questions. An answerable question that was refused counts as not correct. Refusals themselves are deterministic (`status: refused`), so no judge is needed for them.
 
 ### 3. New calibration sets for the verifier (`warden calibration … --set`)
@@ -72,6 +75,7 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 ### 5. Tuning the Ask agent
 
 - **Split:** 18 golden questions (6 per repository, one of them unanswerable) are the tuning set, listed in `evals/datasets/golden_tune.txt`. The other 40 are held out: no prompt or setting is chosen by looking at them. The results give both groups.
+- **How:** `warden eval ask [--effort …] [--split tune|held-out|all]` answers, grades and prints the scores of one setting. It never touches the published results.
 - **What changes:** the prompt, because uncited opening summaries made 4 of 6 answers `partial` in M4, and the effort (`low`, `medium`, `high`).
 - **The rule, fixed before the runs:** prefer the setting with the most `correct` answers on the tuning set. Settings within one answer of the best are tied, and the tie goes to the most `supported` answers, then to the lowest cost.
 
@@ -81,11 +85,12 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 - **What it runs**, on python-dotenv and httpx at their pins:
   1. index both repositories from GitHub, with recorded embeddings;
   2. the `retrieval` suite on their 34 answerable questions;
-  3. write one page from recorded writer responses, verify it, and rewrite its contradicted sentences;
-  4. ask 6 questions with recorded responses: the tools and the answer check run for real;
+  3. write one page from recorded writer responses, plant one false sentence on it, verify it, and rewrite its contradicted sentences. The planted sentence makes sure that every run has an error to catch and correct;
+  4. ask 6 tuning questions with recorded responses: the tools and the answer check run for real. One of them can't be answered from the code;
   5. the `guard` cases: path escapes, unsafe output and fence breaking, in `evals/gate/guard_cases.jsonl`. M6 adds the injection tests.
-- **Thresholds** live in `evals/gate/gate.toml`. The replay is deterministic, so they sit just below the measured values. Evidence recall has one of its own: file recall@10 barely moves when the ranking breaks (see Result).
-- **Recordings** (`evals/gate/`): `embeddings.zip` (one signed byte per dimension) and `responses.jsonl`. A response is found by its case and call number, not by a hash of the request: a change in the tools then shows up as worse citations, not as a missing recording.
+- **Thresholds** live in `evals/gate/gate.toml`. The replay is deterministic, so they sit just below the measured values. A threshold that nothing measured fails, and so does a metric without a threshold. Evidence recall has one of its own: file recall@10 barely moves when the ranking breaks (see Result).
+- **Exact ranking:** index scans are off in `warden_gate`, because pgvector builds its HNSW graph with random numbers and could rank differently in every run.
+- **Recordings** (`evals/gate/`): `embeddings.zip` (one signed byte per dimension), `responses.jsonl`, and `recorded.json` (date, models, prompt versions). A response is found by its case, its role (the output schema, or `ask`) and its number, not by a hash of the request: a change in the tools then shows up as worse citations, not as a missing recording.
 - **Stale recordings fail the gate** with the command that renews them: a chunk without a recorded embedding, or a prompt whose version differs from the recorded one.
 - **`warden eval record`** makes the recordings with `cheap` (about $0.02) and the real `embed` alias.
 - **Output:** a table of metric, threshold, value and pass or fail, also written to the GitHub step summary. Exit 1 if anything fails.
@@ -93,7 +98,7 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 
 ### 7. The full run
 
-- **`eval-nightly.yml`** is started by hand (`workflow_dispatch`), because it costs money. It indexes the three repositories, runs `retrieval` and `ask` live, and uploads the reports as an artifact. It never commits.
+- **`eval-nightly.yml`** is started by hand (`workflow_dispatch`), because it costs money. It indexes the three repositories, asks and grades all 58 questions again, runs `retrieval`, and uploads the reports as an artifact. It never commits. Its database has no pages, so the agent works from the code alone there.
 - It needs the API keys as secrets of the GitHub environment `evals`, and stops with a clear message without them.
 - `citations`, `claims` and `cost` need the written pages, which live in the owner's database until M7. They run locally: `make eval`.
 
@@ -123,14 +128,14 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 | `evals/datasets/labelled_answers.jsonl` | `{item, correctness, groundedness, note, labelled_at}` |
 | `evals/datasets/golden_tune.txt` | the ids of the tuning questions |
 | `evals/reports/` | `results.json`, `results.md`, `judge.md`, `ask/`, `judge/` |
-| `evals/gate/` | `gate.toml`, `guard_cases.jsonl`, `embeddings.zip`, `responses.jsonl` |
+| `evals/gate/` | `gate.toml`, `guard_cases.jsonl`, `embeddings.zip`, `responses.jsonl`, `recorded.json` |
 
 ### CLI
 
 - `warden rewrite <repo> [--alias writer|cheap] [--effort …] [--verifier verifier|cheap] [--rounds 1-2]`
 - `warden calibration build|label|run|report [--set main|natural|miscited]`
 - `warden judge build`, `label`, `compare [--alias …]…`
-- `warden eval run [--suite …]… [--effort …] [--split all|tune|held-out]`, `gate`, `record`, `report`
+- `warden eval run [--suite …]…`, `ask [--effort …] [--split tune|held-out|all]`, `gate`, `record`, `report`
 
 ## Edge cases
 
@@ -140,8 +145,10 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 - **Building `natural` after rewriting has started:** refused, because the first drafts are gone.
 - **Building a set or labelling file that exists:** refused, as in M3.
 - **A judge call fails or its output doesn't parse twice:** the answer stays ungraded, is counted, and makes the command exit 1. Running it again grades only what is missing.
+- **A saved grade from another judge model:** never reused. Each grade stores the model that gave it.
 - **`asker` falls back to `cheap` during an eval:** the answer is not used, and the question is asked again on the next run: a silent switch would corrupt the measurement.
 - **A bootstrap over fewer than 2 values:** no interval.
+- **`warden eval record` fails halfway** (no credit, a provider error): one line says why, and the old recordings stay as they were.
 - **GitHub is unreachable in the gate:** the gate fails with the fetch error, not with a metric.
 - **`results.json` holds a metric this code no longer computes:** it is dropped at the next run of its suite.
 
@@ -155,7 +162,7 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 | E4 | Judge: the prompt hides the origin and fences answer and code; labels parsed; set composition and distinct questions; labeller saves both labels and resumes; compare gives kappas and applies the rule; no judge that can be chosen shares `asker`'s family | `tests/unit/test_judge.py`, `tests/unit/test_litellm_config.py` |
 | E5 | Ask suite with fake models: resumes, discards fallback answers, counts refusals, joins grades, keeps the two groups apart; the tuning list has 6 ids per repository, one unanswerable | `tests/unit/test_evals.py` |
 | E6 | Replay: responses found by case and number; missing embedding and changed prompt reported as stale with the command; embeddings survive the round trip closely enough to keep every ranking the gate measures | `tests/unit/test_replay.py` |
-| E7 | Gate: passes on good values, fails below any threshold, writes the step summary, makes no network call to a model | `tests/unit/test_gate.py` |
+| E7 | Gate: passes on good values, fails below any threshold, writes the step summary, makes no call to a model; the page and Ask steps give the same metrics when they are replayed | `tests/unit/test_gate.py`, `tests/integration/test_gate_db.py` |
 | E8 | Results: suites merge into `results.json`; `results.md` and the README table equal what `results.json` generates | `tests/unit/test_results.py` |
 | E9 | Against the Compose Postgres: migration 0005 matches the models; a rewrite keeps the history and the page shows the new sentence; both contradicted rates; `eval_results` rows; costs list rewrites | `tests/integration/test_evals_db.py` |
 | E10 | CLI: help of the new commands, refusals (existing set, unverified claims, no keys) before any model call | `tests/unit/test_cli.py` |
@@ -166,4 +173,17 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 
 ## Result
 
-Filled in as the runs happen.
+**Contradicted claims after rewriting (E11): 1 of 1,204 (0.1%), target 2% met on all three repositories.** The table is in the [README](../../README.md#results), the full list in [results.md](../../evals/reports/results.md).
+
+| | python-dotenv | httpx | fastapi | all |
+|---|---|---|---|---|
+| Contradicted at first check | 9 of 254 | 27 of 506 | 26 of 444 | 62 of 1,204 (5.1%) |
+| Contradicted after rewriting | 0 | 0 | 1 | 1 of 1,204 (0.1%) |
+| Cost of rewriting and checking again | $0.0566 | $0.1473 | $0.1473 | $0.3512 |
+
+- **Rewritten sentences are more precise, not vaguer.** All were read next to their first version. Two sentences about `resolve_variables`, for example, had the precedence backwards and now have it right.
+- **Miscited claims:** the verifier confirmed none of the 30 ($0.0723). It labelled all of them `unverifiable`, the label nobody had used in M3.
+- **File recall can't see a broken ranking.** With both candidate lists reversed before they are merged, file recall@10 on httpx went *up*, from 85.3% to 88.2%, while evidence recall@10 fell from 71.4% to 49.1%. On python-dotenv, evidence recall fell from 62.2% to 14.7%. The gate therefore limits both.
+- **Rounded embeddings rank the same.** With one byte per dimension and exact search, the gate's four recall values equal the published ones, and the file is 1.6 MB.
+
+Still to come: the gate's recordings and thresholds, the judge (E12), the tuned Ask agent (E13) and the broken pull request (E14).

@@ -200,7 +200,8 @@ def test_a_row_gives_the_same_plain_answer_as_the_live_check(tmp_path: Path) -> 
 
 
 def test_the_file_name_says_what_ran() -> None:
-    assert asks_path("asker", "low", "abc123+def456", Path("d")) == Path("d/asker-low-abc123.jsonl")
+    path = asks_path("asker", "low", "abc123+def456", Path("d"))
+    assert path == Path("d/asker-low-abc123-def456.jsonl")
 
 
 @pytest.mark.parametrize("line", ["not json", "[1]", '{"question_id": "q-1"}'])

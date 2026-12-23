@@ -1,10 +1,12 @@
 """`warden judge` and `warden eval` (spec: docs/specs/m5-evals.md)."""
 
+import os
 import uuid
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -15,7 +17,7 @@ from rich.console import Console
 from sqlalchemy import Engine
 
 from evidence_warden import llm
-from evidence_warden.agents.ask import Asker
+from evidence_warden.agents.ask import Asker, ask_prompt_version
 from evidence_warden.agents.context import RepoView
 from evidence_warden.agents.prompts import load_prompt
 from evidence_warden.agents.schemas import AlteredAnswer
@@ -32,6 +34,13 @@ from evidence_warden.evals.asks import (
     asks_path,
     read_asks,
     run_asks,
+)
+from evidence_warden.evals.gate import (
+    compare,
+    gate_database,
+    measure,
+    outcome_table,
+    read_thresholds,
 )
 from evidence_warden.evals.judge import Grade, Judge, ToGrade
 from evidence_warden.evals.judge_labeller import AnswerLabeller
@@ -52,6 +61,16 @@ from evidence_warden.evals.judge_set import (
     read_answer_labels,
     read_set,
     write_set,
+)
+from evidence_warden.evals.replay import (
+    EMBEDDINGS,
+    GATE_DIR,
+    RECORDED,
+    RESPONSES,
+    EmbeddingArchive,
+    Tape,
+    check_recorded,
+    save_recorded,
 )
 from evidence_warden.evals.results import (
     RESULTS_JSON,
@@ -77,6 +96,7 @@ from evidence_warden.evals.suites import (
     retrieval,
 )
 from evidence_warden.golden import GoldenError, GoldenItem, golden_path, load_items, tuning_ids
+from evidence_warden.index.clone import GitError
 from evidence_warden.index.pipeline import load_repo_configs
 from evidence_warden.index.search import Hit, SearchError
 from evidence_warden.index.search import search as run_search
@@ -84,6 +104,9 @@ from evidence_warden.tools.db import db_embedder, once, repo_tools
 
 # What stops a command with one line instead of a traceback.
 STOPPERS = (SearchError, SchemaMissingError, EvalError, GoldenError, CalibrationError)
+
+GATE_EFFORT = "low"
+"""The effort of `cheap` as the gate's Ask agent."""
 
 judge_app = typer.Typer(
     help="Choose the model that grades Ask answers (spec: docs/specs/m5-evals.md, scope 4).",
@@ -118,7 +141,7 @@ def ask_questions(
     store = DbAskStore(engine)
     embedder = once(lambda: db_embedder(engine, settings))
     choice = ModelChoice(alias, llm.alias_model(alias, settings=settings), effort)
-    path = asks_path(alias, effort, load_prompt("asker").version)
+    path = asks_path(alias, effort, ask_prompt_version())
 
     def make(item: GoldenItem, ask_id: str) -> Asker:
         view = views[item.repo]
@@ -378,7 +401,7 @@ def ask_and_grade(
         ModelChoice("asker", llm.alias_model("asker", settings=settings), effort),
         judge_choice,
         graded_path,
-        load_prompt("asker").version,
+        ask_prompt_version(),
         run.new_cost_usd + sum(r.cost_usd for r in graded.records),
         {**run.failed, **graded.failed},
     )
@@ -458,7 +481,7 @@ def eval_run(
         old = read_results()
         items, views = _load(engine)
         ordered = list(views.values())
-        asks = asks_path("asker", ASK_EFFORT.value, load_prompt("asker").version)
+        asks = asks_path("asker", ASK_EFFORT.value, ask_prompt_version())
         if Suite.CITATIONS in wanted:
             new["citations"] = citations(engine, ordered)
         if Suite.CLAIMS in wanted:
@@ -541,3 +564,76 @@ def eval_report() -> None:
     except STOPPERS as exc:
         raise _fail("eval report", exc) from None
     typer.echo(f"{RESULTS_MD} and the README table are up to date")
+
+
+# -- the CI gate ---------------------------------------------------------------------------------
+
+
+@eval_app.command("gate")
+def eval_gate() -> None:
+    """Replay the recorded pipeline and fail if a metric is worse than its threshold (free).
+
+    Needs Postgres and GitHub, but no API key: no model is called. CI runs it on every pull
+    request.
+    """
+    settings = get_settings()
+    try:
+        thresholds = read_thresholds()
+        recorded = check_recorded(GATE_DIR / RECORDED)
+        archive = EmbeddingArchive.load(GATE_DIR / EMBEDDINGS)
+        tape = Tape.load(GATE_DIR / RESPONSES)
+        with gate_database(settings.database_url.get_secret_value()) as engine:
+            measured = measure(
+                engine,
+                archive.embedder(),
+                tape,
+                recorded["cheap"],
+                effort=GATE_EFFORT,
+                say=lambda line: typer.echo(line, err=True),
+            )
+    except (*STOPPERS, GitError) as exc:
+        _summary(f"## Eval gate: could not run\n\n{exc}\n")
+        raise _fail("eval gate", exc) from None
+    outcomes = compare(thresholds, measured)
+    text = outcome_table(outcomes)
+    printable_stdout()
+    typer.echo(text)
+    _summary(text)
+    if not all(o.ok for o in outcomes):
+        raise typer.Exit(code=1)
+
+
+def _summary(text: str) -> None:
+    """Also show `text` on the GitHub page of the run."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with Path(path).open("a", encoding="utf-8") as out:
+            out.write(text)
+
+
+@eval_app.command("record")
+def eval_record() -> None:
+    """Record the gate's embeddings and responses again (live, `cheap` only: about $0.02)."""
+    settings = get_settings()
+    dev = get_engine(settings)
+    try:
+        require_schema(dev)
+        source = db_embedder(dev, settings)
+        model = llm.alias_model("cheap", settings=settings)
+        archive = EmbeddingArchive(source.model)
+        tape = Tape(live=True)
+        with gate_database(settings.database_url.get_secret_value()) as engine:
+            measured = measure(
+                engine, archive.embedder(source), tape, model, effort=GATE_EFFORT, say=typer.echo
+            )
+    except Exception as exc:  # report, don't dump a traceback: nothing was saved
+        raise _fail("eval record", f"{type(exc).__name__}: {exc}") from None
+    archive.save(GATE_DIR / EMBEDDINGS)
+    tape.save(GATE_DIR / RESPONSES)
+    today = datetime.now(UTC).date().isoformat()
+    save_recorded(GATE_DIR / RECORDED, today, {"cheap": model, "embed": source.model})
+    spent = sum(r.cost_usd for r in tape.responses.values())
+    typer.echo(f"{len(archive.vectors)} embeddings, {len(tape.responses)} responses, ${spent:.4f}")
+    typer.echo("measured now (thresholds in evals/gate/gate.toml):")
+    for metric, value in measured.items():
+        typer.echo(f"  {metric:<44} {value:.4g}")

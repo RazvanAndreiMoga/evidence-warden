@@ -1,0 +1,37 @@
+# Fails a pull request that makes the measured quality worse (spec: docs/specs/m5-evals.md, scope 6).
+# It replays recorded embeddings and model responses, so it needs no API key and costs nothing.
+name: eval-gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.9.0"
+
+jobs:
+  gate:
+    name: eval gate (replayed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --locked
+      - name: Start Postgres from the Compose file
+        run: make up ENV_FILE=.env.example SERVICES=postgres
+      - name: Compare with the thresholds in evals/gate/gate.toml
+        run: make eval-gate
+      - name: Stop services
+        if: always()
+        run: make down ENV_FILE=.env.example

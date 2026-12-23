@@ -135,9 +135,9 @@ def plain_answer(markdown: str, citations: Sequence[Citation]) -> str:
 
 
 def asks_path(alias: str, effort: str, prompt_version: str, directory: Path = ASKS_DIR) -> Path:
-    """`<alias>-<effort>-<asker prompt version>.jsonl`; the version is the prompt's, not the
-    tools' (both are in every row)."""
-    return directory / f"{alias}-{effort}-{prompt_version.split('+')[0]}.jsonl"
+    """`<alias>-<effort>-<prompt version>-<tools version>.jsonl`, so that a change of either one
+    starts a new file."""
+    return directory / f"{alias}-{effort}-{prompt_version.replace('+', '-')}.jsonl"
 
 
 def read_asks(path: Path) -> dict[str, AskRow]:

@@ -43,6 +43,7 @@ make index-demo              # index python-dotenv, httpx and fastapi (a few min
 uv run warden search httpx "which headers are dropped on a cross-origin redirect" --expand
 uv run warden write python-dotenv --alias cheap   # cited pages on the cheap model (about $0.03)
 uv run warden verify python-dotenv --alias cheap  # label every claim (development only: same family)
+uv run warden rewrite python-dotenv --alias cheap --verifier cheap   # correct the contradicted sentences
 uv run warden render python-dotenv                # Markdown in data/pages/theskumar/python-dotenv/
 uv run warden costs python-dotenv                 # what each write and verification cost, USD and EUR
 ```
@@ -55,6 +56,17 @@ uv run warden calibration label    # label them yourself in the terminal, blind;
 uv run warden calibration run      # kappa and confusion matrix in evals/reports/calibration.md
 uv run warden calibration report   # rebuild that report from the saved labels, no model calls
 ```
+
+Measuring everything (spec: [m5-evals](docs/specs/m5-evals.md)):
+
+```sh
+make eval                          # the free suites; updates the table above
+uv run warden eval run --suite ask # answer and grade the golden questions (live, up to about $1.70)
+make eval-gate                     # what CI runs on every pull request: replayed, free, no API key
+uv run warden eval record          # renew the gate's recordings after a prompt change (about $0.02)
+```
+
+The gate replays recorded embeddings and model responses through the real pipeline, and fails when a metric falls below its threshold in [gate.toml](evals/gate/gate.toml).
 
 Asking questions, from the terminal or from your coding agent (spec: [m4-ask-mcp](docs/specs/m4-ask-mcp.md)):
 

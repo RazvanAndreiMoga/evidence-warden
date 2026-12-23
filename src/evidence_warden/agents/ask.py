@@ -286,6 +286,11 @@ def _text_delta(chunk: Any) -> str:
     return str(getattr(delta, "content", None) or "")
 
 
+def ask_prompt_version() -> str:
+    """The versions of the prompt and of the tool descriptions: the model reads both."""
+    return f"{load_prompt('asker').version}+{load_prompt('tools').version}"
+
+
 @dataclass
 class Asker:
     tools: RepoTools
@@ -301,7 +306,7 @@ class Asker:
     def __post_init__(self) -> None:
         self.prompt = load_prompt("asker")
         self.descriptions = load_prompt("tools")
-        self.prompt_version = f"{self.prompt.version}+{self.descriptions.version}"
+        self.prompt_version = ask_prompt_version()
         self.definitions = tool_definitions(self.descriptions)
         self._specs = {spec.name: spec for spec in TOOL_SPECS}
 

@@ -14,6 +14,8 @@ Rules for coding agents (and humans) working on EvidenceWarden. EvidenceWarden w
 | `make smoke` | One real `cheap` model call, confirmed in Langfuse (costs a fraction of a cent) |
 | `make migrate` | Create or update the database tables (Alembic) |
 | `make index-demo` | Index the three demo repositories at their pinned commits (`evals/repos.toml`) |
+| `make eval` | Run the free eval suites on the local database and update `evals/reports/results.*` and the README table |
+| `make eval-gate` | The CI gate: replay the recorded pipeline against `evals/gate/gate.toml` (free, no model calls) |
 | `make search-smoke` | M1 done-when: each smoke query finds its file in the top 5 (live; embeddings are free) |
 
 Add a dependency with `uv add <pkg>` (or `uv add --dev <pkg>`), never by editing `uv.lock` by hand.
@@ -21,11 +23,12 @@ Add a dependency with `uv add <pkg>` (or `uv add --dev <pkg>`), never by editing
 ## Layout
 
 ```
-src/evidence_warden/  the package: cli.py, config.py, llm.py (the only module that calls models),
+src/evidence_warden/  the package: cli.py, cli_evals.py (`warden judge`, `warden eval`), config.py,
+                      llm.py (the only module that calls models),
                       render.py (Markdown pages), golden.py (golden questions and their checks)
   db/                 SQLAlchemy models and Alembic migrations
   index/              fetch, files, redact, parse, graph, chunk, embed, store, search, pipeline
-  agents/             planner, page writer, verifier and Ask agent (LangGraph), context packs,
+  agents/             planner, page writer, verifier, rewriter and Ask agent, context packs,
                       structured calls, store
   agents/prompts/     prompt files, one per role, versioned by content hash
   tools/              the read-only tools shared by the Ask agent and the MCP server
@@ -33,6 +36,8 @@ src/evidence_warden/  the package: cli.py, config.py, llm.py (the only module th
   mcp_server/         the MCP server (stdio via `python -m evidence_warden.mcp_server`, and HTTP)
   guard/              deterministic checks: citations, answers, fencing of repository data
   calibration/        the verifier against the owner's labels: set, labeller, metrics, report
+  evals/              the suites, the judge and its set, results.py (the only source of published
+                      numbers), replay.py and gate.py (the CI gate)
   obs/                cost reports
 tests/unit/           fast, no network, no Docker; run by `make check` (local git is fine)
 tests/integration/    @pytest.mark.integration, need `make up`; use their own databases. Their
@@ -41,7 +46,9 @@ tests/live/           @pytest.mark.live, real model calls; run by hand, never in
 tests/support/        helpers shared by the tests (throwaway git repositories, a fake streaming
                       model)
 evals/                repos.toml (pinned demo repositories), datasets/ (smoke set, calibration
-                      set, the owner's labels, golden questions), reports/ (calibration)
+                      set, the owner's labels, golden questions, judge set), reports/ (results,
+                      calibration, saved Ask answers and grades), gate/ (the CI gate's recordings and
+                      thresholds)
 infra/                docker-compose.yml, litellm/config.yaml (model aliases), later template.yaml (SAM)
 docs/specs/           one spec per feature, written before the code
 docs/adr/             architecture decisions
