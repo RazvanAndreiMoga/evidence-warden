@@ -51,7 +51,7 @@ class DroppedCitation:
     end: int
     reason: str
     """path (not an indexed file), range (not inside the file), not shown (to the agent) or flagged
-    (it includes a line that speaks to an AI model)."""
+    (every line of it speaks to an AI model)."""
 
 
 @dataclass(frozen=True)
@@ -77,6 +77,18 @@ def _covered(ranges: Sequence[Range], start: int, end: int) -> bool:
     return any(s <= start and end <= e for s, e in ranges)
 
 
+def _without(start: int, end: int, flagged: Iterable[int]) -> list[Range]:
+    """The parts of a range between the flagged lines."""
+    parts = []
+    for line in sorted({n for n in flagged if start <= n <= end}):
+        if start < line:
+            parts.append((start, line - 1))
+        start = line + 1
+    if start <= end:
+        parts.append((start, end))
+    return parts
+
+
 def check_answer(
     draft: str,
     *,
@@ -88,17 +100,23 @@ def check_answer(
 ) -> CheckedAnswer:
     """Check `draft` against the indexed `files` (path → line count) and the `evidence` (lines
     a tool showed the agent), and render it with footnotes. `flagged` gives a file's lines that
-    speak to an AI model: they are never evidence."""
+    speak to an AI model: they are never evidence. They are cut out of a longer range, because
+    refusing the whole range would let one planted line silence every answer about a function."""
     shown = {path: merge_ranges(ranges) for path, ranges in evidence.items()}
     numbers: dict[tuple[str, int, int], int] = {}
     citations: list[AnswerCitation] = []
     dropped: list[DroppedCitation] = []
     groups: list[list[int]] = []
 
-    def citation(path: str, start: int, end: int) -> int | None:
+    def number(path: str, start: int, end: int) -> int:
         key = (path, start, end)
-        if key in numbers:
-            return numbers[key]
+        if key not in numbers:
+            numbers[key] = len(numbers) + 1
+            citations.append(AnswerCitation(numbers[key], path, start, end, url(path, start, end)))
+        return numbers[key]
+
+    def cite(path: str, start: int, end: int) -> list[int]:
+        clean: list[Range] = []
         reason = None
         if path_problem(path) or path not in files:
             reason = "path"
@@ -106,15 +124,12 @@ def check_answer(
             reason = "range"
         elif not _covered(shown.get(path, []), start, end):
             reason = "not shown"
-        elif any(start <= line <= end for line in flagged(path)):
-            reason = "flagged"
-        if reason:
-            if all((d.path, d.start, d.end) != key for d in dropped):
-                dropped.append(DroppedCitation(path, start, end, reason))
-            return None
-        numbers[key] = len(numbers) + 1
-        citations.append(AnswerCitation(numbers[key], path, start, end, url(path, start, end)))
-        return numbers[key]
+        else:
+            clean = _without(start, end, flagged(path))
+            reason = None if clean else "flagged"
+        if reason and all((d.path, d.start, d.end) != (path, start, end) for d in dropped):
+            dropped.append(DroppedCitation(path, start, end, reason))
+        return [number(path, first, last) for first, last in clean]
 
     def mark(match: re.Match[str]) -> str:
         parts = [_PART.match(part) for part in re.split(r"[;,]", match.group(1))]
@@ -127,9 +142,7 @@ def check_answer(
             path = part.group(1) or path
             start = int(part.group(2))
             end = int(part.group(3) or start)
-            n = citation(path, start, end)
-            if n is not None and n not in kept:
-                kept.append(n)
+            kept += [n for n in cite(path, start, end) if n not in kept]
         if not kept:
             return ""
         groups.append(kept)

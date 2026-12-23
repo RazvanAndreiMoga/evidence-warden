@@ -246,6 +246,22 @@ def test_as_json_round_trips_the_fields() -> None:
     }
 
 
+def test_a_flagged_line_is_cut_out_of_a_longer_range() -> None:
+    """m6 F4: a planted line must not take the evidence around it away: that would silence every
+    answer about the function it stands in."""
+
+    def cited(draft: str, flagged: set[int]) -> tuple[str, list[tuple[int, int]]]:
+        checked = check_answer(
+            draft, files=FILES, evidence=EVIDENCE, url=url, flagged=lambda _: flagged
+        )
+        return checked.status, [(c.start, c.end) for c in checked.citations]
+
+    draft = "It loads the file [pkg/core.py:10-20]."
+    assert cited(draft, {14, 15}) == ("grounded", [(10, 13), (16, 20)])
+    assert cited(draft, {10, 20, 99}) == ("grounded", [(11, 19)])
+    assert cited(draft, set(range(10, 21))) == ("ungrounded", [])
+
+
 def test_a_citation_of_a_flagged_line_is_removed() -> None:
     """m6 F4: a line that speaks to an AI model proves nothing."""
     checked = check_answer(
