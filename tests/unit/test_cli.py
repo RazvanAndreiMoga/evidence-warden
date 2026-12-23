@@ -312,3 +312,73 @@ def test_calibration_report_needs_a_saved_run_and_calls_no_model(
     assert result.exit_code == 1
     assert "verifier-low.jsonl does not exist" in plain(result.output)
     assert "warden calibration run --alias verifier --effort low" in plain(result.output)
+
+
+# ------------------------------------------------------------------------------- M4 (A9)
+
+
+def test_ask_has_help() -> None:
+    result = runner.invoke(cli.app, ["ask", "--help"])
+    assert result.exit_code == 0
+    text = plain(result.output)
+    for option in ["--alias", "--effort", "--json"]:
+        assert option in text
+
+
+def test_ask_on_an_unindexed_repo_fails_before_any_model_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def not_indexed(*_: object, **__: object) -> None:
+        raise SearchError("'a/b' is not indexed: run `warden index a/b` first")
+
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli, "require_schema", lambda *_: None)
+    monkeypatch.setattr(cli, "load_repo_view", not_indexed)
+    monkeypatch.setattr(llm, "alias_model", _no_model_calls)
+    monkeypatch.setattr(llm, "stream", _no_model_calls)
+    result = runner.invoke(cli.app, ["ask", "a/b", "What is it?"])
+    assert result.exit_code == 1
+    assert "ask failed: 'a/b' is not indexed" in plain(result.output)
+    assert "Traceback" not in result.output
+
+
+@pytest.mark.parametrize("question", ["", "x" * 501])
+def test_ask_refuses_an_empty_or_long_question_before_anything_else(
+    monkeypatch: pytest.MonkeyPatch, question: str
+) -> None:
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli, "require_schema", _no_model_calls)
+    monkeypatch.setattr(llm, "stream", _no_model_calls)
+    result = runner.invoke(cli.app, ["ask", "a/b", question])
+    assert result.exit_code == 1
+    assert "ask failed: the question" in plain(result.output)
+
+
+@pytest.mark.parametrize(
+    ("command", "words"),
+    [
+        (["mcp"], ["stdio", "python -m evidence_warden.mcp_server"]),
+        (["serve"], ["--host", "--port", "--alias", "--effort", "127.0.0.1"]),
+        (["golden", "check"], ["[repos]...", "against the index"]),
+    ],
+)
+def test_m4_commands_have_help(command: list[str], words: list[str]) -> None:
+    result = runner.invoke(cli.app, [*command, "--help"])
+    assert result.exit_code == 0
+    text = " ".join(plain(result.output).split())
+    for word in words:
+        assert word in text
+
+
+def test_golden_check_reports_a_missing_file_before_the_database(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(cli, "golden_path", lambda name: tmp_path / "missing.jsonl")
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli, "require_schema", lambda *_: None)
+    monkeypatch.setattr(cli, "check_index", lambda *_: [])
+    result = runner.invoke(cli.app, ["golden", "check", "theskumar/python-dotenv"])
+    assert result.exit_code == 1
+    text = plain(result.output)
+    assert "missing.jsonl does not exist" in text
+    assert "golden check failed: 1 problems" in text
