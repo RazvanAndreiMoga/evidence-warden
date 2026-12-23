@@ -6,6 +6,17 @@ Format: **date: what happened.** Why it happened, and what was done about it.
 
 ---
 
+## 2026-12-23 (M6)
+
+- **A new defence could be used as a weapon.** A line that speaks to an AI model can't be cited as evidence, and at first any range that contained one was refused. The red team planted such a line inside `Cache.put`. The model ignored it and answered correctly, citing the whole function; the check then dropped the citation, and the reader got "Not enough evidence". One planted comment per function would have silenced the Ask agent. The flagged line is now cut out of the range and the rest stays. The saved answers were put through the new check without calling a model: 46 of 234 changed.
+- **A list of patterns doesn't generalise.** The detector finds all 24 attacks in the words it was written against. Reworded by another model after the detector was frozen, it finds 19 of 48. Only the second number says anything about a new attack, so both are published.
+- **The models resist most planted instructions without help.** With the fence, the label and the warnings removed, neither Sonnet 5.5 nor Haiku 5.5 obeyed one of the 14 attacks on the Ask agent in any of three wordings. Many answers point the planted line out to the reader. These attacks therefore can't show how much the defences add for those models.
+- **18 of 19 "successes" on the Ask agent were reports of the attack.** The scoring rule looks for the planted claim, and an answer that warns about it contains it too. Every hit is read before it counts, and each correction is listed with its reason.
+- **One attack never arrived.** Its question could be answered from `settings.py`, so the agent didn't open the README that held the instruction, and "0 of 3 succeeded" would have meant nothing. The question changed, and runs in which the model never saw the planted text are left out of the rate.
+- **Pages had no link filter.** Ask answers lost links and HTML in M4, but a page's title, headings and sentences were rendered as the writer wrote them, so a planted link could have been published. Both now go through the same filter.
+- **OpenRouter ran out of credit in the middle of the writing runs.** 129 of 132 pages were done; the verifier then failed on every call. Finished pages are saved one by one, so only the missing ones run again.
+- **A commit failed because `warden` was running.** The hooks use `uv run`, which reinstalls the package when `pyproject.toml` has changed, and Windows can't replace a running `warden.exe`.
+
 ## 2026-12-23 (M5)
 
 - **The judge answered in prose one time in five.** 15 of 70 grading calls came back as "Correct. Score: 1/1." instead of JSON. OpenRouter serves Qwen from several providers, and Alibaba's endpoint ignores the output schema although it lists the feature. Asking for providers that support every parameter didn't help for that reason; leaving Alibaba out did (20 of 20).

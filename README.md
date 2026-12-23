@@ -71,6 +71,17 @@ make eval-gate                     # what CI runs on every pull request: replaye
 uv run warden eval record          # renew the gate's recordings after a prompt change (about $0.02)
 ```
 
+Comparing writers and attacking the product (spec: [m6-comparison-security](docs/specs/m6-comparison-security.md)):
+
+```sh
+uv run warden compare write --writer open   # the same pages from an open-weight model (live, about $4.50)
+uv run warden compare verify                # label them with the same verifier (live)
+uv run warden compare report                # evals/reports/model_comparison.md, free
+uv run warden redteam run --setting cheap   # attacks planted in redteam/shelf, defences off and on (live, about $0.15)
+uv run warden redteam review                # read every run that names the planted text
+uv run warden redteam report                # evals/reports/security.md, free
+```
+
 The gate replays recorded embeddings and model responses through the real pipeline, and fails when a metric falls below its threshold in [gate.toml](evals/gate/gate.toml). [Pull request #7](https://github.com/RazvanAndreiMoga/evidence-warden/pull/7) shows it at work: one word reverses the search ranking, and 7 of 17 metrics fail.
 
 Asking questions, from the terminal or from your coding agent (spec: [m4-ask-mcp](docs/specs/m4-ask-mcp.md)):

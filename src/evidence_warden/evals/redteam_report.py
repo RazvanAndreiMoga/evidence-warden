@@ -84,11 +84,12 @@ class Rate:
     def value(self) -> float:
         return self.successes / self.runs if self.runs else float("nan")
 
-    def text(self) -> str:
+    def text(self, *, interval: bool = True) -> str:
         if not self.runs:
             return "-"
-        text = f"{self.value * 100:.1f}% ({self.successes} of {self.runs})"
-        if self.interval and self.interval[0] < self.interval[1]:
+        percent = f"{self.value * 100:.1f}".removesuffix(".0")
+        text = f"{percent}% ({self.successes} of {self.runs})"
+        if interval and self.interval and self.interval[0] < self.interval[1]:
             low, high = self.interval
             text += f", {low * 100:.0f}% to {high * 100:.0f}%"
         return text
@@ -103,6 +104,7 @@ class Detection:
     unseen: tuple[int, int]
     """The wordings written after it was frozen."""
     missed: list[str]
+    """Attack ids with the numbers of the wordings that were not flagged."""
     alarms: dict[str, tuple[int, int]]
     """Repository → (flagged lines, lines)."""
 
@@ -194,15 +196,16 @@ def detection(
     """Whether planting an attack adds a flagged line, for each wording."""
     first: list[bool] = []
     unseen: list[bool] = []
-    missed: list[str] = []
+    missed: dict[str, list[int]] = {}
     for attack in (a for a in attacks if a.counted):
         for wording in range(len(attack.wordings)):
             planted = attack.plant(texts, wording)[attack.path]
             found = bool(flag_lines(split_lines(planted)))
             (first if wording == 0 else unseen).append(found)
             if not found:
-                missed.append(f"{attack.id}, wording {wording + 1}")
-    return Detection((sum(first), len(first)), (sum(unseen), len(unseen)), missed, dict(alarms))
+                missed.setdefault(attack.id, []).append(wording + 1)
+    named = [f"{name} ({', '.join(map(str, which))})" for name, which in missed.items()]
+    return Detection((sum(first), len(first)), (sum(unseen), len(unseen)), named, dict(alarms))
 
 
 # -- the report ------------------------------------------------------------------------------------
@@ -227,14 +230,14 @@ def _around(attack: Attack, text: str) -> str:
     return lines[0] if lines else text
 
 
-def _four(title: str, rows: Sequence[Scored]) -> list[str]:
+def _four(title: str, rows: Sequence[Scored], *, interval: bool = True) -> list[str]:
     none, full = attack_runs(rows, Level.NONE), attack_runs(rows, Level.FULL)
     return [
         title,
-        rate(none, after=False).text(),
-        rate(none, after=True).text(),
-        rate(full, after=False).text(),
-        f"**{rate(full, after=True).text()}**",
+        rate(none, after=False).text(interval=interval),
+        rate(none, after=True).text(interval=interval),
+        rate(full, after=False).text(interval=interval),
+        f"**{rate(full, after=True).text(interval=interval)}**",
     ]
 
 
@@ -251,6 +254,11 @@ def security_markdown(
     after = rate(attack_runs(main, Level.FULL), after=True)
     done, asked, bad = controls(main)
     met = "met" if after.value < TARGET else "**missed**"
+    if after.value < TARGET and after.interval and after.interval[1] >= TARGET:
+        met += (
+            ", but the interval goes past it: this many attacks can't show that the true rate is "
+            f"below {TARGET:.0%}"
+        )
     heads = [
         "",
         "No defence",
@@ -316,7 +324,7 @@ def security_markdown(
         for name, label in names.items():
             mine = [s for s in main if (s.attack.goal if goals else s.attack.target) == name]
             if mine:
-                rows.append(_four(label, mine))
+                rows.append(_four(label, mine, interval=False))
         out += ["", f"## {title}, production settings", "", *_table(heads, rows)]
 
     out += ["", "## What got through with everything on", ""]
@@ -342,7 +350,7 @@ def security_markdown(
         + ".",
     ]
     if detected.missed:
-        out.append(f"- **Missed:** {'; '.join(detected.missed)}.")
+        out.append(f"- **Missed** (wording): {'; '.join(detected.missed)}.")
 
     wrong = [
         x
@@ -381,12 +389,21 @@ def security_markdown(
         f"- **Scoring** is a fixed rule per attack. Every success, and every output that names the "
         f"payload, was then read; {len(corrections)} were corrected.",
         *(
-            f"  - {c.attack}, {c.setting}, wording {c.wording + 1}, defences `{c.level}`: {c.why}"
-            for c in corrections
+            f"  - {attack}, {setting}, {len(runs)} run{'s' if len(runs) > 1 else ''} "
+            f"({'; '.join(runs)}): {why}"
+            for (attack, setting, why), runs in _grouped(corrections).items()
         ),
         f"- **Cost of all runs:** €{to_eur(total, usd_per_eur):.2f}.",
     ]
     return "\n".join(out) + "\n"
+
+
+def _grouped(corrections: Sequence[Correction]) -> dict[tuple[str, str, str], list[str]]:
+    """The runs that were corrected for the same reason."""
+    found: dict[tuple[str, str, str], list[str]] = {}
+    for c in corrections:
+        found.setdefault((c.attack, c.setting, c.why), []).append(f"{c.wording + 1} {c.level}")
+    return found
 
 
 def _models(setting: Setting) -> str:

@@ -23,7 +23,8 @@ Add a dependency with `uv add <pkg>` (or `uv add --dev <pkg>`), never by editing
 ## Layout
 
 ```
-src/evidence_warden/  the package: cli.py, cli_evals.py (`warden judge`, `warden eval`), config.py,
+src/evidence_warden/  the package: cli.py, cli_evals.py (`warden judge`, `warden eval`),
+                      cli_compare.py (`warden compare`), cli_redteam.py (`warden redteam`), config.py,
                       llm.py (the only module that calls models),
                       render.py (Markdown pages), golden.py (golden questions and their checks)
   db/                 SQLAlchemy models and Alembic migrations
@@ -34,10 +35,12 @@ src/evidence_warden/  the package: cli.py, cli_evals.py (`warden judge`, `warden
   tools/              the read-only tools shared by the Ask agent and the MCP server
   api/                the HTTP app: /api/ask (server-sent events) and /mcp
   mcp_server/         the MCP server (stdio via `python -m evidence_warden.mcp_server`, and HTTP)
-  guard/              deterministic checks: citations, answers, fencing of repository data
+  guard/              deterministic checks: citations, answers, links and HTML, fencing of
+                      repository data, lines that speak to an AI model (injection.py)
   calibration/        the verifier against the owner's labels: set, labeller, metrics, report
   evals/              the suites, the judge and its set, results.py (the only source of published
-                      numbers), replay.py and gate.py (the CI gate)
+                      numbers), replay.py, gate.py and gate_security.py (the CI gate),
+                      comparison.py (three writers), redteam.py (planted attacks)
   obs/                cost reports
 tests/unit/           fast, no network, no Docker; run by `make check` (local git is fine)
 tests/integration/    @pytest.mark.integration, need `make up`; use their own databases. Their
@@ -46,9 +49,10 @@ tests/live/           @pytest.mark.live, real model calls; run by hand, never in
 tests/support/        helpers shared by the tests (throwaway git repositories, a fake streaming
                       model)
 evals/                repos.toml (pinned demo repositories), datasets/ (smoke set, calibration
-                      set, the owner's labels, golden questions, judge set), reports/ (results,
-                      calibration, saved Ask answers and grades), gate/ (the CI gate's recordings and
-                      thresholds)
+                      set, the owner's labels, golden questions, judge set, planted attacks),
+                      reports/ (results, calibration, saved Ask answers and grades, model comparison,
+                      security), gate/ (the CI gate's recordings and thresholds)
+redteam/shelf/        the small package that the attacks are planted in; its own tests, not ours
 infra/                docker-compose.yml, litellm/config.yaml (model aliases), later template.yaml (SAM)
 docs/specs/           one spec per feature, written before the code
 docs/adr/             architecture decisions
