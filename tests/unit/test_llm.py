@@ -116,6 +116,80 @@ def test_real_litellm_accepts_the_call_shape(settings: Settings) -> None:
     assert response.choices[0].message.content == "pong"
 
 
+# --------------------------------------------------------------------------- streaming (M4 A4)
+
+
+def test_stream_asks_for_usage_and_keeps_the_trace(
+    fake: FakeCompletion, settings: Settings
+) -> None:
+    trace_id = new_trace_id()
+    llm.stream(Alias.ASKER, MESSAGES, settings=settings, trace_id=trace_id, max_tokens=5)
+    (call,) = fake.calls
+    assert call["model"] == "litellm_proxy/asker"
+    assert call["stream"] is True
+    assert call["stream_options"] == {"include_usage": True}
+    assert call["extra_headers"]["langfuse_trace_id"] == trace_id
+
+
+@pytest.mark.parametrize("param", ["temperature", "top_p", "top_k"])
+def test_stream_rejects_sampling_parameters_before_any_call(
+    fake: FakeCompletion, settings: Settings, param: str
+) -> None:
+    params: dict[str, Any] = {param: 0}
+    with pytest.raises(ValueError, match="sampling parameters"):
+        llm.stream(Alias.ASKER, MESSAGES, settings=settings, **params)
+    assert not fake.calls
+
+
+@pytest.mark.parametrize("param", ["stream", "stream_options"])
+def test_stream_sets_streaming_itself(fake: FakeCompletion, settings: Settings, param: str) -> None:
+    params: dict[str, Any] = {param: True}
+    with pytest.raises(ValueError, match="sets `stream`"):
+        llm.stream(Alias.ASKER, MESSAGES, settings=settings, **params)
+
+
+def test_stream_rejects_the_embedding_alias(fake: FakeCompletion, settings: Settings) -> None:
+    with pytest.raises(ValueError, match="embedding alias"):
+        llm.stream("embed", MESSAGES, settings=settings)
+    assert not fake.calls
+
+
+def test_real_litellm_streams_and_collects(settings: Settings) -> None:
+    """Unpatched LiteLLM, short-circuited by `mock_response`: a real chunk stream."""
+    chunks = list(llm.stream(Alias.CHEAP, MESSAGES, settings=settings, mock_response="po ng"))
+    assert len(chunks) > 1
+    collected = llm.collect(chunks, MESSAGES)
+    assert collected.response.choices[0].message.content == "po ng"
+    assert collected.model is None
+    assert collected.fallbacks == 0
+
+
+def _chunk(text: str, headers: dict[str, str] | None = None, cost: float | None = None) -> Any:
+    chunk = litellm.ModelResponseStream(
+        choices=[{"index": 0, "delta": {"role": "assistant", "content": text}}]
+    )
+    chunk._hidden_params = {"additional_headers": headers or {}, "response_cost": cost}
+    return chunk
+
+
+def test_collect_reads_the_answering_model_fallbacks_and_cost() -> None:
+    headers = {
+        "llm_provider-x-litellm-model-name": "anthropic/claude-haiku-5-5",
+        "llm_provider-x-litellm-model-group": "asker",
+        "llm_provider-x-litellm-attempted-fallbacks": "1",
+    }
+    collected = llm.collect([_chunk("a", headers), _chunk("b", cost=0.25)], MESSAGES)
+    assert collected.response.choices[0].message.content == "ab"
+    assert collected.model == "anthropic/claude-haiku-5-5"
+    assert collected.fallbacks == 1
+    assert collected.response._hidden_params["response_cost"] == 0.25
+
+
+def test_collect_needs_chunks() -> None:
+    with pytest.raises(ValueError, match="no chunks"):
+        llm.collect([], MESSAGES)
+
+
 # --------------------------------------------------------------------------- embeddings (B7)
 
 
