@@ -167,7 +167,7 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 | E9 | Against the Compose Postgres: migration 0005 matches the models; a rewrite keeps the history and the page shows the new sentence; both contradicted rates; `eval_results` rows; costs list rewrites | `tests/integration/test_evals_db.py` |
 | E10 | CLI: help of the new commands, refusals (existing set, unverified claims, no keys) before any model call | `tests/unit/test_cli.py` |
 | E11 | **Rewrite run** (live, about $0.70): all three repositories; contradicted before and after | manual |
-| E12 | **Judge chosen** (live): 30 answers labelled, Qwen graded, the rule applied. The other candidates run only if the rule needs them | manual |
+| E12 | **Judge chosen** (live): 30 answers labelled by the owner, Qwen graded, the rule applied. The other candidates run only if the rule needs them | manual |
 | E13 | **Ask tuned and scored** (live, about $3.40): tuning runs, then all 58 questions with the chosen setting | manual |
 | E14 | **Gate done-when:** green on this milestone's pull request, red on a deliberately broken one | manual |
 
@@ -182,6 +182,7 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 | Cost of rewriting and checking again | $0.0566 | $0.1473 | $0.1473 | $0.3512 |
 
 - **Rewritten sentences are more precise, not vaguer.** All were read next to their first version. Two sentences about `resolve_variables`, for example, had the precedence backwards and now have it right.
+- **The verifier rejects more than it should.** Of 20 real sentences it had labelled contradicted, the owner found 5 false and accepted 15 ([calibration-natural.md](../../evals/reports/calibration-natural.md)). Weighted by each label's share of the pages, about 1.3% of the first drafts were false, not 5.1%. The rest were wording the verifier read more strictly than the owner. Rewriting them cost little and published them again instead of losing them.
 - **Miscited claims:** the verifier confirmed none of the 30 ($0.0723). It labelled all of them `unverifiable`, the label nobody had used in M3.
 - **File recall can't see a broken ranking.** With both candidate lists reversed before they are merged, file recall@10 on httpx went *up*, from 85.3% to 88.2%, while evidence recall@10 fell from 71.4% to 49.1%. On python-dotenv, evidence recall fell from 62.2% to 14.7%. The gate therefore limits both.
 - **Rounded embeddings rank the same.** With one byte per dimension and exact search, the gate's four recall values equal the published ones, and the file is 1.6 MB.
