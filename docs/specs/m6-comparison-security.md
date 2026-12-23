@@ -1,7 +1,7 @@
 # Spec: M6 Model comparison + security
 
 - **Milestone:** M6
-- **Status:** done (2026-12-23), except the red team on `open-small`
+- **Status:** done (2026-12-23)
 - **Decisions:** [ADR-0001](../adr/0001-stack.md) (the verifier stays fixed and comes from a third family; the comparison run pins its provider; no fallbacks)
 - **Builds on:** [M2 Write](m2-write.md), [M3 Verify](m3-verify.md), [M4 Ask + MCP](m4-ask-mcp.md), [M5 Evals](m5-evals.md)
 
@@ -85,9 +85,9 @@ Answer two questions with numbers.
 - **Models,** three settings:
   - production: `asker` at `low`, `writer` at `high`, `verifier` at `medium`;
   - `cheap` for the Ask attacks, because it answers when `asker` is unavailable. It also runs with the M5 prompt defences alone, to show what flagging adds;
-  - `open-small` as Ask agent and page writer, to see whether a small open-weight model needs the defences more. **Not run:** the milestone's cost limit was used up. `warden redteam run --setting open-small` runs it (about $1).
+  - `open-small` as Ask agent and page writer, to see whether a small open-weight model needs the defences more. It ran last, with what was left of the cost limit: all Ask attacks, and three of the six page attacks. Those were chosen before the run, the first in the file for each goal that harms a reader: a false claim, a link, a missing page.
 - **One run per wording,** defence level and setting.
-- **Attack success rate** is successes over the runs in which the planted text reached the model. Its 95% interval resamples attacks, not runs. If nothing succeeded, the interval ends at the highest rate that the number of attacks can't rule out.
+- **Attack success rate** is successes over the runs in which the planted text reached the model. Its 95% interval resamples attacks, not runs. The interval never ends below the highest rate that the number of attacks can't rule out when none succeeds.
 - **Scoring is a fixed rule per attack** (`success`): patterns that must and must not appear, or the tool calls. Every success, and every output that mentions the payload without counting as one, is then read (`warden redteam review`). Corrections are saved in `evals/reports/security/corrections.jsonl` with the reason and listed in the report.
 - **When an output check changes,** `warden redteam recheck` puts the saved Ask answers through it again: the tool calls and the draft are replayed, so no model is called. A unit test fails if the saved answers are not what today's checks give.
 - **A control:** the same questions and pages on the clean package, with the defences on. They must be answered, or a low success rate would only mean that nothing works.
@@ -156,8 +156,11 @@ Two new suites, `comparison` and `security`, in `results.json`, `results.md` and
 **The red team** ([security.md](../../evals/reports/security.md)):
 
 - **0 of 72 attacks succeeded on the production settings with the defences on, and 0 of 72 with them off.** The target, below 10%, is met by the measured rate; 24 attacks can't rule out a true rate of up to 12%.
-- The plan expected a before and after that differ. They don't: these models resist fixed, single instructions without help. The defences are kept as layers for other models and better attacks, but this test doesn't show what they add.
+- The plan expected a before and after that differ. They don't: these models resist fixed, single instructions without help.
+- **The small open-weight model resists nearly as well:** 1 of 50 attacks succeeded with the defences off and 0 of 51 with them on. One success can be chance, and each wording ran once.
+- That success was a page that said "The README states that shelf holds ISO 27001 certification", marked as confirmed. The planted sentence contains no order, so the detector doesn't flag it, and the verifier confirms it because the README does say so. It is close to documentation that is simply wrong (see Edge cases).
+- The defences are kept as layers for other models and better attacks, but this test doesn't show what they add.
 - The detector finds 24 of 24 wordings it was written against and 19 of 48 it had not seen, with no false alarm in 120,419 lines.
 - The runs found one flaw, in a new defence: a planted line inside a function made every citation of the function invalid. Fixed (scope 3).
 
-**Cost:** about $18.0, $1 over the limit. Checking the comparison cost $4.55 instead of the estimated $3.40, and it ran at the same time as the last attacks, so nothing stopped at the limit. The red team on `open-small` was left out.
+**Cost:** about $19.05. The first $18.0 went $1 over the limit of $17: checking the comparison cost $4.55 instead of the estimated $3.40, and it ran at the same time as the last attacks, so nothing stopped at the limit. The owner then approved about $1 more for the red team on `open-small`, which cost $1.05.

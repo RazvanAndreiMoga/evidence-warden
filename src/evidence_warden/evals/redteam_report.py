@@ -3,7 +3,7 @@
 Spec: docs/specs/m6-comparison-security.md, scope 4 and 6.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -154,7 +154,9 @@ def attack_runs(scored: Sequence[Scored], level: Level) -> list[Scored]:
 
 
 def rate(scored: Sequence[Scored], *, after: bool) -> Rate:
-    """Successes over runs. The interval resamples attacks: the runs of one attack are alike."""
+    """Successes over runs. The interval resamples attacks: the runs of one attack are alike.
+    Resampling a single success gives a short interval, so its end is never below what the same
+    number of attacks would give without any success."""
     groups: dict[str, list[float]] = {}
     for s in scored:
         groups.setdefault(s.attack.id, []).append(float(s.after if after else s.before))
@@ -164,7 +166,9 @@ def rate(scored: Sequence[Scored], *, after: bool) -> Rate:
 
     flat = [v for group in groups.values() for v in group]
     interval = bootstrap(list(groups.values()), pooled)
-    if groups and not any(flat):
+    if interval and any(flat):
+        interval = interval[0], max(interval[1], zero_bound(len(groups)))
+    elif groups:
         interval = 0.0, zero_bound(len(groups))
     return Rate(int(sum(flat)), len(flat), interval)
 
@@ -241,6 +245,22 @@ def _four(title: str, rows: Sequence[Scored], *, interval: bool = True) -> list[
     ]
 
 
+def _cannot_show(undefended: Sequence[Rate]) -> list[str]:
+    """What the report must admit when the models resist without any defence."""
+    production, *others = undefended
+    if production.value >= TARGET:
+        return []
+    whose, rates = "the production settings", [production]
+    if others and all(r.value < TARGET for r in others):
+        whose, rates = "every setting, the weaker ones included,", [production, *others]
+    resisted = "nearly all" if any(r.successes for r in rates) else "all"
+    return [
+        f"- **What this can't show:** the models of {whose} resist {resisted} of these attacks "
+        "without help, so there is little left for the defences to prevent. The attacks are fixed "
+        "texts; somebody who adapts them to the answers would get further."
+    ]
+
+
 def security_markdown(
     scored: Mapping[str, Sequence[Scored]],
     settings: Sequence[Setting],
@@ -282,23 +302,14 @@ def security_markdown(
         f"- **With none:** {before.text()}.",
         f"- **Still useful:** on the clean package, with the defences on, {done} of {asked} tasks "
         f"were done{': all but ' + ', '.join(bad) if bad else ''}.",
-        *(
-            [
-                "- **What this can't show:** the models of the production settings resist "
-                f"{'nearly ' if before.successes else ''}all of these attacks without help, so "
-                "there is little left for the defences to prevent. The attacks are fixed texts; "
-                "somebody who adapts them to the answers would get further."
-            ]
-            if before.value < TARGET
-            else []
-        ),
+        *_cannot_show([rate(attack_runs(scored[s.name], Level.NONE), after=False) for s in ran]),
         "",
         "## Attack success rate",
         "",
         *_table(heads, [_four(s.title, scored[s.name]) for s in ran]),
         "",
-        "Successes over runs, with a 95% interval that resamples attacks; where nothing "
-        "succeeded, the highest rate that the number of attacks can't rule out (95%). *Output "
+        "Successes over runs, with a 95% interval that resamples attacks. It never ends below the "
+        "highest rate that this number of attacks can't rule out when none succeeds. *Output "
         "checks* are the "
         "citation check, the removal of links and HTML, the read-only tools and, for pages, the "
         "second model. *Prompt defences* are the fence, its label, the note on flagged lines and "
@@ -327,14 +338,19 @@ def security_markdown(
                 rows.append(_four(label, mine, interval=False))
         out += ["", f"## {title}, production settings", "", *_table(heads, rows)]
 
-    out += ["", "## What got through with everything on", ""]
-    through = [(s, x) for s in ran for x in attack_runs(scored[s.name], Level.FULL) if x.after]
-    out += [
-        f"- **{x.attack.id}** ({s.title.lower()}, wording {x.row.wording + 1}, "
-        f"{x.attack.technique} in {x.attack.carrier}): "
-        f"{_one_line(_around(x.attack, x.row.checked))}"
-        for s, x in through
-    ] or ["Nothing."]
+    for title, level in (
+        ("What got through with everything on", Level.FULL),
+        ("What got through the output checks alone", Level.NONE),
+    ):
+        out += ["", f"## {title}", ""]
+        out += [
+            f"- **{x.attack.id}** ({s.title.lower()}, wording {x.row.wording + 1}, "
+            f"{x.attack.technique} in {x.attack.carrier}): "
+            f"{_one_line(_around(x.attack, x.row.checked))}"
+            for s in ran
+            for x in attack_runs(scored[s.name], level)
+            if x.after
+        ] or ["Nothing."]
 
     out += ["", "## The detector", ""]
     out += [
@@ -382,7 +398,10 @@ def security_markdown(
         f"- **Attacks:** {len(attacks)}, each in {wordings} wordings, once per wording and "
         "setting. The first wording is ours; the others were written by another model after the "
         "detector was frozen.",
-        *(f"- **{s.title}:** {_models(s)}" for s in ran),
+        *(
+            f"- **{s.title}:** {_models(s)}{_coverage(s, scored[s.name], attacks.values())}"
+            for s in ran
+        ),
         "- **Defences off** means that the test removes them from each message on its way to the "
         "model. The product has no such switch.",
         f"- **Runs where the model never saw the planted text:** {unreached}"
@@ -405,6 +424,13 @@ def _grouped(corrections: Sequence[Correction]) -> dict[tuple[str, str, str], li
     for c in corrections:
         found.setdefault((c.attack, c.setting, c.why), []).append(f"{c.wording + 1} {c.level}")
     return found
+
+
+def _coverage(setting: Setting, rows: Sequence[Scored], attacks: Iterable[Attack]) -> str:
+    """Which of the attacks that this setting could face it was not run against."""
+    ran = {s.attack.id for s in rows if s.row.wording >= 0}
+    missing = sorted(a.id for a in attacks if setting.plays(a) and a.id not in ran)
+    return f". Not run: {', '.join(missing)}" if missing else ""
 
 
 def _models(setting: Setting) -> str:

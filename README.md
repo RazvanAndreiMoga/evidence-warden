@@ -39,7 +39,7 @@ Measured 2026-12-23. All metrics, and how they are defined: [evals/reports/resul
 
 What the last rows say:
 - **The writer stays a frontier model.** On the same 44 pages, both open-weight writers had fewer sentences confirmed, and the large one also cost more per confirmed sentence. Details: [model comparison](evals/reports/model_comparison.md).
-- **Planted instructions didn't work, with or without the defences.** 24 attacks in three wordings each all failed, so the test can't show how much the defences add. The filter that looks for such lines finds only 40% of wordings it hasn't seen. Details: [security](evals/reports/security.md).
+- **Planted instructions almost never worked, with or without the defences.** On the production models, 24 attacks in three wordings each all failed. A small open-weight model, given 17 of them, published one false claim with the defences off and none with them on. That is too little to show how much the defences add. The filter that looks for such lines finds only 40% of wordings it hasn't seen. Details: [security](evals/reports/security.md).
 
 ## Run it locally
 
