@@ -1,6 +1,6 @@
-"""Where writes and verifications are recorded: plans, pages, claims, labels and runs.
+"""Where writes, verifications and asks are recorded: plans, pages, claims, labels, asks, runs.
 
-Specs: m2-write (scope 6 and 8), m3-verify (scope 6 and 8).
+Specs: m2-write (scope 6 and 8), m3-verify (scope 6 and 8), m4-ask-mcp (scope 4).
 """
 
 from collections.abc import Iterable, Sequence
@@ -10,12 +10,13 @@ from typing import Protocol
 from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
+from evidence_warden.agents.ask import AskResult
 from evidence_warden.agents.planner import PageSpec
 from evidence_warden.agents.schemas import Citation
 from evidence_warden.agents.structured import ModelChoice, RunRecord
 from evidence_warden.agents.verifier import Verdict, VerifyClaim
 from evidence_warden.agents.writer import PageResult
-from evidence_warden.db.models import Claim, Page, Plan, Run
+from evidence_warden.db.models import Ask, Claim, Page, Plan, Run
 
 
 class WriteStore(Protocol):
@@ -232,3 +233,52 @@ class DbVerifyStore:
             for rows in (labelled, cleared):
                 if rows:
                     session.execute(update(Claim), rows)
+
+
+class DbAskStore:
+    """Runs as each model call ends; the ask once it is answered."""
+
+    def __init__(self, engine: Engine) -> None:
+        self.engine = engine
+
+    def record_run(self, job_id: str, repo_id: int | None, record: RunRecord) -> None:
+        record_run(self.engine, job_id, repo_id, record)
+
+    def save_ask(self, result: AskResult, source: str) -> None:
+        checked = result.checked.as_json()
+        with Session(self.engine) as session, session.begin():
+            session.add(
+                Ask(
+                    ask_id=result.ask_id,
+                    repo_id=result.repo_id,
+                    source=source,
+                    question=result.question,
+                    answer=checked["markdown"],
+                    draft=checked["draft"],
+                    status=checked["status"],
+                    citations=checked["citations"],
+                    dropped=checked["dropped"],
+                    uncited=checked["uncited"],
+                    truncated=checked["truncated"],
+                    steps=result.steps,
+                    tool_calls=[
+                        {
+                            "step": c.step,
+                            "name": c.name,
+                            "args": c.args,
+                            "chars": c.chars,
+                            "error": c.error,
+                        }
+                        for c in result.tool_calls
+                    ],
+                    alias=result.alias,
+                    model=result.model,
+                    effort=result.effort,
+                    prompt_version=result.prompt_version,
+                    tokens_in=result.tokens_in,
+                    tokens_out=result.tokens_out,
+                    cost_usd=result.cost_usd,
+                    seconds=result.seconds,
+                    first_token_seconds=result.first_token_seconds,
+                )
+            )

@@ -1,6 +1,7 @@
-"""What writing and verifying a repository cost (specs: m2-write scope 8, m3-verify scope 8).
+"""What a repository cost (specs: m2-write scope 8, m3-verify scope 8, m4-ask-mcp scope 4).
 
-Each CLI invocation is a job (`runs.job_id`): a write, a verification or a calibration step.
+Each CLI invocation is a job (`runs.job_id`): a write, a verification or a calibration step; each
+question to the Ask agent is one too, and they are summed rather than listed.
 Providers bill in USD; reports add euros at the pinned rate `Settings.usd_per_eur`.
 """
 
@@ -15,6 +16,7 @@ from evidence_warden.index.search import find_repo
 
 WRITE_KINDS = frozenset({"plan", "draft", "repair"})
 VERIFY_KINDS = frozenset({"verify"})
+ASK_KINDS = frozenset({"ask"})
 
 
 def to_eur(usd: float, usd_per_eur: float) -> float:
@@ -22,11 +24,13 @@ def to_eur(usd: float, usd_per_eur: float) -> float:
 
 
 def job_kind(run_kinds: set[str]) -> str:
-    """`write`, `verify` or `calibration`, from the kinds of the job's runs."""
+    """`write`, `verify`, `ask` or `calibration`, from the kinds of the job's runs."""
     if run_kinds & WRITE_KINDS:
         return "write"
     if run_kinds & VERIFY_KINDS:
         return "verify"
+    if run_kinds & ASK_KINDS:
+        return "ask"
     return "calibration"
 
 
@@ -53,11 +57,15 @@ class CostReport:
     repo: str
     commit: str
     jobs: list[JobCost] = field(default_factory=list)
+    """Writes, verifications and calibration steps, oldest first."""
+    asks: int = 0
+    """Questions asked (each one a job, summed here instead of listed)."""
+    ask_usd: float = 0.0
 
     @property
     def total_usd(self) -> float:
         """Everything ever spent on this commit, failed and replaced attempts included."""
-        return sum(j.cost_usd for j in self.jobs)
+        return sum(j.cost_usd for j in self.jobs) + self.ask_usd
 
     @property
     def live_write_usd(self) -> float:
@@ -112,10 +120,15 @@ def cost_report(engine: Engine, spec: str) -> CostReport:
         report = CostReport(repo.name, repo.commit_sha)
         for row in rows:
             job_id = str(row[0])
+            kind = job_kind(set(str(row[4]).split(",")))
+            if kind == "ask":
+                report.asks += 1
+                report.ask_usd += float(row[11] or 0.0)
+                continue
             report.jobs.append(
                 JobCost(
                     job_id=job_id,
-                    kind=job_kind(set(str(row[4]).split(","))),
+                    kind=kind,
                     started=row[1],
                     aliases=str(row[2]),
                     efforts=str(row[3]),

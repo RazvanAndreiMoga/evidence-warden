@@ -9,7 +9,7 @@ provider keys and sends traces to Langfuse. The in-process SDK mode for producti
 import os
 import re
 import secrets
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal
@@ -64,6 +64,82 @@ def complete(
     `trace_id` makes the call findable in Langfuse; extra `params` (for example `max_tokens`)
     go to LiteLLM unchanged.
     """
+    if params.get("stream"):
+        raise ValueError("complete() does not stream; use stream()")
+    response = litellm.completion(**_request(alias, messages, trace_id, settings, params))
+    if not isinstance(response, litellm.ModelResponse):
+        raise TypeError(f"expected a ModelResponse, got {type(response).__name__}")
+    return response
+
+
+def stream(
+    alias: Alias | str,
+    messages: Sequence[Mapping[str, Any]],
+    *,
+    trace_id: str | None = None,
+    settings: Settings | None = None,
+    **params: Any,
+) -> Iterator[Any]:
+    """Run one streamed chat completion on `alias`; yields LiteLLM chunks as they arrive.
+
+    The same rules as `complete()`. The last chunk carries the usage; pass the chunks to
+    `collect()` for the whole response.
+    """
+    if "stream" in params or "stream_options" in params:
+        raise ValueError("stream() sets `stream` and `stream_options` itself")
+    request = _request(alias, messages, trace_id, settings, params)
+    response: Iterable[Any] = litellm.completion(
+        **request, stream=True, stream_options={"include_usage": True}
+    )
+    return iter(response)
+
+
+@dataclass(frozen=True)
+class Collected:
+    response: litellm.ModelResponse
+    """The chunks assembled into one response, with usage and cost."""
+    model: str | None
+    """The provider model that answered, from the proxy's headers; None if it didn't say."""
+    fallbacks: int
+    """How many fallbacks the proxy tried before this answer."""
+
+
+def collect(chunks: Iterable[Any], messages: Sequence[Mapping[str, Any]]) -> Collected:
+    """Assemble streamed chunks into one response, and read which model answered."""
+    received = list(chunks)
+    if not received:
+        raise ValueError("the stream returned no chunks")
+    built = litellm.stream_chunk_builder(received, messages=[dict(m) for m in messages])
+    if not isinstance(built, litellm.ModelResponse):
+        raise TypeError(f"expected a ModelResponse, got {type(built).__name__}")
+    hidden = getattr(received[-1], "_hidden_params", None) or {}
+    if hidden.get("response_cost") is not None:
+        built._hidden_params["response_cost"] = hidden["response_cost"]
+    headers: dict[str, Any] = {}
+    for chunk in received:
+        params = getattr(chunk, "_hidden_params", None) or {}
+        headers.update(params.get("additional_headers") or {})
+    model = _header(headers, "x-litellm-model-name")
+    fallbacks = _header(headers, "x-litellm-attempted-fallbacks")
+    return Collected(built, model, int(fallbacks) if fallbacks and fallbacks.isdigit() else 0)
+
+
+def _header(headers: Mapping[str, Any], name: str) -> str | None:
+    """A proxy header, whatever prefix LiteLLM put on it (`llm_provider-…`)."""
+    for key, value in headers.items():
+        if key.lower().endswith(name) and value not in (None, ""):
+            return str(value)
+    return None
+
+
+def _request(
+    alias: Alias | str,
+    messages: Sequence[Mapping[str, Any]],
+    trace_id: str | None,
+    settings: Settings | None,
+    params: dict[str, Any],
+) -> dict[str, Any]:
+    """The `litellm.completion` arguments shared by `complete()` and `stream()`."""
     chat_alias = _chat_alias(alias)
     _check_params(params)
     settings = settings or get_settings()
@@ -80,16 +156,13 @@ def complete(
         extra_body["metadata"] = {**extra_body.get("metadata", {}), "trace_id": trace_id}
         params["extra_body"] = extra_body
 
-    response = litellm.completion(
-        model=f"litellm_proxy/{chat_alias.value}",
-        messages=[dict(m) for m in messages],
-        api_base=settings.litellm_proxy_url,
-        api_key=settings.litellm_master_key.get_secret_value(),
+    return {
+        "model": f"litellm_proxy/{chat_alias.value}",
+        "messages": [dict(m) for m in messages],
+        "api_base": settings.litellm_proxy_url,
+        "api_key": settings.litellm_master_key.get_secret_value(),
         **params,
-    )
-    if not isinstance(response, litellm.ModelResponse):
-        raise TypeError(f"expected a ModelResponse, got {type(response).__name__}")
-    return response
+    }
 
 
 def _chat_alias(alias: Alias | str) -> Alias:
@@ -110,8 +183,6 @@ def _check_params(params: Mapping[str, Any]) -> None:
     forbidden = sorted(FORBIDDEN_PARAMS & params.keys())
     if forbidden:
         raise ValueError(f"sampling parameters are not allowed (ADR-0001, rule 1): {forbidden}")
-    if params.get("stream"):
-        raise ValueError("complete() does not stream; streaming gets its own function in M4")
 
 
 InputType = Literal["document", "query"]

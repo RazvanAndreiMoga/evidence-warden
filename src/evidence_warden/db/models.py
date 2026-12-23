@@ -237,7 +237,8 @@ class Run(Base):
 
     id: Mapped[int] = _id()
     job_id: Mapped[str | None] = mapped_column(String(32), index=True)
-    """The CLI invocation that made the call: a `warden write` or a `warden verify`."""
+    """The CLI invocation that made the call: a write, a verify, a calibration step, or one
+    question (`asks.ask_id`)."""
     repo_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("repos.id", ondelete="SET NULL"), index=True
     )
@@ -245,7 +246,7 @@ class Run(Base):
         BigInteger, ForeignKey("pages.id", ondelete="SET NULL"), index=True
     )
     kind: Mapped[str] = mapped_column(String(16))
-    """plan, draft, repair, verify, calibrate or alter (later: ask, judge)."""
+    """plan, draft, repair, verify, calibrate, alter or ask (later: judge)."""
     page_slug: Mapped[str | None] = mapped_column(Text)
     model_alias: Mapped[str] = mapped_column(String(16))
     model: Mapped[str] = mapped_column(Text)
@@ -260,4 +261,50 @@ class Run(Base):
     langfuse_trace_id: Mapped[str | None] = mapped_column(String(32))
     ok: Mapped[bool] = mapped_column(Boolean, default=True)
     """False when the call failed or its output failed the schema; it is still paid for."""
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------------------------------------------------------------------------------- M4: asking
+# Spec: docs/specs/m4-ask-mcp.md, scope 4. Migration 0004.
+
+
+class Ask(Base):
+    """One question to the Ask agent and its checked answer; its model calls are `runs` rows
+    with `job_id = ask_id`."""
+
+    __tablename__ = "asks"
+
+    id: Mapped[int] = _id()
+    ask_id: Mapped[str] = mapped_column(String(32), unique=True)
+    repo_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("repos.id", ondelete="SET NULL"), index=True
+    )
+    source: Mapped[str] = mapped_column(String(8))
+    """cli or api."""
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    """The checked answer, in Markdown with footnotes."""
+    draft: Mapped[str] = mapped_column(Text)
+    """The model's own text, before the check."""
+    status: Mapped[str] = mapped_column(String(16))
+    """grounded, partial, refused or ungrounded (guard/answers.py)."""
+    citations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    """[{n, path, start, end, url}]"""
+    dropped: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    """[{path, start, end, reason}]"""
+    uncited: Mapped[int] = mapped_column(Integer, default=0)
+    truncated: Mapped[bool] = mapped_column(Boolean, default=False)
+    steps: Mapped[int] = mapped_column(Integer)
+    tool_calls: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    """[{step, name, args, chars, error}]"""
+    alias: Mapped[str] = mapped_column(String(16))
+    model: Mapped[str] = mapped_column(Text)
+    """The model that answered the last call."""
+    effort: Mapped[str | None] = mapped_column(String(8))
+    prompt_version: Mapped[str] = mapped_column(String(64))
+    tokens_in: Mapped[int] = mapped_column(Integer)
+    tokens_out: Mapped[int] = mapped_column(Integer)
+    cost_usd: Mapped[float] = mapped_column(Float)
+    seconds: Mapped[float] = mapped_column(Float)
+    first_token_seconds: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

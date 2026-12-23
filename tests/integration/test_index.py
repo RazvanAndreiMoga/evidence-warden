@@ -138,8 +138,28 @@ def test_migrations_match_the_models_and_downgrade_cleanly(db_url: str, engine: 
     db.downgrade(db_url, "base")
     with engine.connect() as conn:
         assert conn.execute(text("SELECT to_regclass('chunks')")).scalar() is None
+    with pytest.raises(db.SchemaMissingError, match="no index tables"):
+        db.require_schema(engine)
     engine.dispose()
     db.upgrade(db_url)
+
+
+def test_require_schema_wants_the_migration_this_code_needs(db_url: str, engine: Engine) -> None:
+    db.require_schema(engine)
+    engine.dispose()
+    db.downgrade(db_url, "0003")
+    with pytest.raises(db.SchemaMissingError, match=r"at migration 0003, but .* `make migrate`"):
+        db.require_schema(engine)
+    engine.dispose()
+    db.upgrade(db_url)
+    db.require_schema(engine)
+    with engine.begin() as conn:
+        head = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        conn.execute(text("UPDATE alembic_version SET version_num = 'later'"))
+    with pytest.raises(db.SchemaMissingError, match=r"migration later, .* update the code"):
+        db.require_schema(engine)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num = :head"), {"head": head})
 
 
 def test_index_fills_every_table(indexed: IndexSummary, engine: Engine) -> None:

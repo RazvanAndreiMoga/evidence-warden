@@ -1,6 +1,7 @@
 """The `warden` command line. Commands arrive milestone by milestone."""
 
 import io
+import json
 import sys
 import uuid
 from collections.abc import Sequence
@@ -16,10 +17,21 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from evidence_warden import llm
+from evidence_warden.agents.ask import (
+    DEFAULT_EFFORT,
+    AnswerEvent,
+    Asker,
+    AskError,
+    AskResult,
+    ErrorEvent,
+    StepEvent,
+    TokenEvent,
+    check_question,
+)
 from evidence_warden.agents.context import RepoView, SearchFn, SearchHit, load_repo_view
 from evidence_warden.agents.pipeline import WriteReport, write_repository
 from evidence_warden.agents.schemas import AlteredClaim
-from evidence_warden.agents.store import DbVerifyStore, DbWriteStore, record_run
+from evidence_warden.agents.store import DbAskStore, DbVerifyStore, DbWriteStore, record_run
 from evidence_warden.agents.structured import ModelChoice, RunRecord
 from evidence_warden.agents.verifier import (
     VerifyClaim,
@@ -27,6 +39,7 @@ from evidence_warden.agents.verifier import (
     VerifyReport,
     verify_repository,
 )
+from evidence_warden.api.app import DbAskService, create_app
 from evidence_warden.calibration.alter import Alterer
 from evidence_warden.calibration.dataset import (
     ALTERED,
@@ -56,15 +69,27 @@ from evidence_warden.calibration.run import (
 )
 from evidence_warden.config import Settings, get_settings
 from evidence_warden.db.models import Page, Repo
-from evidence_warden.db.session import get_engine, require_schema, upgrade
+from evidence_warden.db.session import SchemaMissingError, get_engine, require_schema, upgrade
 from evidence_warden.doctor import run_doctor
+from evidence_warden.golden import (
+    GoldenError,
+    GoldenItem,
+    check_index,
+    golden_path,
+    item_problems,
+    load_items,
+    shape_problems,
+)
 from evidence_warden.index.embed import CachedEmbedder
-from evidence_warden.index.pipeline import index_repository
+from evidence_warden.index.pipeline import index_repository, load_repo_configs
 from evidence_warden.index.search import SearchError
 from evidence_warden.index.search import search as run_search
 from evidence_warden.index.store import DbEmbeddingStore
+from evidence_warden.mcp_server.__main__ import main as mcp_main
+from evidence_warden.mcp_server.server import DbToolRegistry, build_server
 from evidence_warden.obs.costs import cost_report, to_eur
 from evidence_warden.render import DEFAULT_OUT, load_pages, write_pages
+from evidence_warden.tools.db import once, repo_tools
 
 app = typer.Typer(
     help="EvidenceWarden: documentation where every claim cites the code that proves it.",
@@ -182,7 +207,7 @@ def search(
             k=k,
             expand=expand,
         )
-    except SearchError as exc:
+    except (SearchError, SchemaMissingError) as exc:
         typer.echo(f"search failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     typer.echo(f"{result.repo} @ {result.commit[:12]}")
@@ -258,7 +283,7 @@ def write(
     try:
         require_schema(engine)
         view = load_repo_view(engine, repo)
-    except SearchError as exc:
+    except (SearchError, SchemaMissingError) as exc:
         typer.echo(f"write failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     slugs = [s.strip() for s in pages.split(",") if s.strip()] if pages is not None else None
@@ -367,7 +392,7 @@ def verify(
     try:
         require_schema(engine)
         view = load_repo_view(engine, repo)
-    except SearchError as exc:
+    except (SearchError, SchemaMissingError) as exc:
         typer.echo(f"verify failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     if alias is VerifierAlias.CHEAP:
@@ -495,7 +520,7 @@ def calibration_build(
                     record_run(engine, job_id, views[view.name].repo_id, record)
 
         items = build_set(sources, alter, seed=seed, per_repo=per_repo, altered=altered)
-    except (SearchError, CalibrationError) as exc:
+    except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"build failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     write_items(SET_PATH, items)
@@ -514,7 +539,7 @@ def calibration_label() -> None:
         require_schema(engine)
         items = read_items(SET_PATH)
         views = _views_for(engine, items)
-    except (SearchError, CalibrationError) as exc:
+    except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"label failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     if isinstance(sys.stdout, io.TextIOWrapper):
@@ -553,7 +578,7 @@ def calibration_run(
         items = read_items(SET_PATH)
         labels = read_labels(LABELS_PATH)
         views = _views_for(engine, items)
-    except (SearchError, CalibrationError) as exc:
+    except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"calibration failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     if alias is VerifierAlias.CHEAP:
@@ -592,7 +617,7 @@ def calibration_report(
         items = read_items(SET_PATH)
         labels = read_labels(LABELS_PATH)
         run = saved_run(engine, items, path, alias.value, effort.value)
-    except (SearchError, CalibrationError) as exc:
+    except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"report failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     report = CalibrationReport(run, items, labels, stored_labels(engine, items))
@@ -613,6 +638,204 @@ def _write_report(report: CalibrationReport, title: str, settings: Settings) -> 
     typer.echo(f"report: {REPORT_PATH}")
 
 
+ASK_EFFORT = Effort(DEFAULT_EFFORT)
+
+
+class AskAlias(StrEnum):
+    ASKER = "asker"
+    CHEAP = "cheap"
+
+
+def _short(args: dict[str, object]) -> str:
+    text = ", ".join(f"{k}={v!r}" for k, v in args.items())
+    return text if len(text) <= 100 else text[:97] + "..."
+
+
+@app.command()
+def ask(
+    repo: Annotated[str, typer.Argument(help="owner/name, or name if unique (must be indexed)")],
+    question: Annotated[str, typer.Argument(help="The question, at most 500 characters")],
+    alias: Annotated[
+        AskAlias, typer.Option("--alias", help="Model alias that answers")
+    ] = AskAlias.ASKER,
+    effort: Annotated[
+        Effort,
+        typer.Option("--effort", help="Reasoning effort, always sent; M5 tunes it"),
+    ] = ASK_EFFORT,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print only the final answer event, as JSON")
+    ] = False,
+) -> None:
+    """Ask about an indexed repository; the answer cites the code (spec: m4-ask-mcp)."""
+    settings = get_settings()
+    engine = get_engine(settings)
+    try:
+        text = check_question(question)
+        require_schema(engine)
+        view = load_repo_view(engine, repo)
+        embedder = _embedder(engine, settings)
+        tools = repo_tools(engine, view, lambda: embedder)
+        choice = ModelChoice(alias.value, llm.alias_model(alias, settings=settings), effort.value)
+    except (AskError, SearchError, SchemaMissingError) as exc:
+        typer.echo(f"ask failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    store = DbAskStore(engine)
+    ask_id = uuid.uuid4().hex
+    agent = Asker(tools, choice, lambda run: store.record_run(ask_id, view.repo_id, run))
+    result: AskResult | None = None
+    streamed = False
+    for event in agent.run(text, ask_id=ask_id):
+        if isinstance(event, StepEvent):
+            if streamed and not as_json:
+                typer.echo()
+                streamed = False
+            calls = "; ".join(f"{name}({_short(args)})" for name, args in event.tools)
+            typer.echo(f"[step {event.step}] {calls}", err=True)
+        elif isinstance(event, TokenEvent) and not as_json:
+            typer.echo(event.text, nl=False)
+            streamed = True
+        elif isinstance(event, ErrorEvent):
+            typer.echo(f"\nask failed: {event.message}", err=True)
+            raise typer.Exit(code=1)
+        elif isinstance(event, AnswerEvent):
+            result = event.result
+    if result is None:
+        typer.echo("\nask failed: the agent stopped without an answer", err=True)
+        raise typer.Exit(code=1)
+    store.save_ask(result, "cli")
+    if as_json:
+        typer.echo(json.dumps(result.data(), ensure_ascii=False, indent=2))
+        return
+    _print_answer(result, settings.usd_per_eur)
+
+
+def _print_answer(result: AskResult, usd_per_eur: float) -> None:
+    checked = result.checked
+    typer.echo("\n")
+    if checked.status == "ungrounded":
+        typer.echo(checked.markdown)
+    if checked.citations:
+        typer.echo("citations:")
+        for c in checked.citations:
+            typer.echo(f"  [{c.n}] {c.path}:{c.start}-{c.end}  {c.url}")
+    if checked.dropped:
+        typer.echo("dropped citations:")
+        for d in checked.dropped:
+            typer.echo(f"  {d.path}:{d.start}-{d.end}  ({d.reason})")
+    notes = []
+    if checked.uncited:
+        notes.append(f"{checked.uncited} uncited")
+    if checked.truncated:
+        notes.append("cut by max_tokens")
+    first = "-" if result.first_token_seconds is None else f"{result.first_token_seconds:.1f}s"
+    typer.echo(
+        f"status: {checked.status}{' (' + ', '.join(notes) + ')' if notes else ''}; "
+        f"{result.steps} steps, {len(result.tool_calls)} tool calls, {result.model}; "
+        f"${result.cost_usd:.4f} (EUR {to_eur(result.cost_usd, usd_per_eur):.4f}); "
+        f"{result.seconds:.1f}s, first token {first}"
+    )
+
+
+def _registry(settings: Settings) -> DbToolRegistry:
+    engine = get_engine(settings)
+    require_schema(engine)
+    return DbToolRegistry(engine, once(lambda: _embedder(engine, settings)))
+
+
+@app.command("mcp")
+def mcp_command() -> None:
+    """Serve the read-only tools to an MCP client over stdio (spec: m4-ask-mcp, scope 8).
+
+    Clients can also start `python -m evidence_warden.mcp_server`, which starts faster.
+    """
+    raise typer.Exit(code=mcp_main())
+
+
+@app.command()
+def serve(
+    host: Annotated[str, typer.Option("--host", help="Interface to bind")] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port", min=1, max=65535)] = 8000,
+    alias: Annotated[
+        AskAlias, typer.Option("--alias", help="Model alias that answers /api/ask")
+    ] = AskAlias.ASKER,
+    effort: Annotated[
+        Effort, typer.Option("--effort", help="Reasoning effort for /api/ask")
+    ] = ASK_EFFORT,
+) -> None:
+    """Serve /api/ask (server-sent events) and /mcp over HTTP (spec: m4-ask-mcp, scope 7).
+
+    It has no rate limit or spending cap yet (M7): keep it on 127.0.0.1.
+    """
+    import uvicorn
+
+    settings = get_settings()
+    try:
+        registry = _registry(settings)
+        choice = ModelChoice(alias.value, llm.alias_model(alias, settings=settings), effort.value)
+    except (SchemaMissingError, httpx.HTTPError) as exc:
+        typer.echo(f"serve failed: {type(exc).__name__}: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    app_ = create_app(DbAskService(registry, choice), build_server(registry), host=host)
+    typer.echo(f"serving http://{host}:{port}/api/ask and http://{host}:{port}/mcp", err=True)
+    uvicorn.run(app_, host=host, port=port, log_level="info")
+
+
+golden_app = typer.Typer(
+    help="The golden questions (spec: docs/specs/m4-ask-mcp.md, scope 9).", no_args_is_help=True
+)
+app.add_typer(golden_app, name="golden")
+
+
+@golden_app.command("check")
+def golden_check(
+    repos: Annotated[
+        list[str] | None,
+        typer.Argument(help="owner/name of the repositories to check (default: all pinned)"),
+    ] = None,
+) -> None:
+    """Check the golden files: shape, counts and pins, then each item against the index."""
+    configs = load_repo_configs()
+    names = [configs[r.lower()].name if r.lower() in configs else r for r in repos or []]
+    names = names or [c.name for c in configs.values()]
+    problems: list[str] = []
+    loaded: dict[str, list[GoldenItem]] = {}
+    for name in names:
+        try:
+            loaded[name] = load_items(golden_path(name))
+        except GoldenError as exc:
+            problems.append(str(exc))
+    if not repos:
+        problems.extend(shape_problems(loaded, configs))
+    else:
+        problems.extend(
+            p
+            for name, items in loaded.items()
+            if name.lower() in configs
+            for item in items
+            for p in item_problems(item, configs[name.lower()])
+        )
+        problems.extend(f"{n}: not in evals/repos.toml" for n in loaded if n.lower() not in configs)
+    engine = get_engine(get_settings())
+    try:
+        require_schema(engine)
+    except SchemaMissingError as exc:
+        typer.echo(f"golden check failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    for name, items in loaded.items():
+        problems.extend(check_index(engine, name, items))
+        unanswerable = sum(not item.answerable for item in items)
+        typer.echo(
+            f"{name}: {len(items)} questions ({len(items) - unanswerable} answerable, "
+            f"{unanswerable} not)"
+        )
+    for problem in problems:
+        typer.echo(f"  {problem}", err=True)
+    if problems:
+        typer.echo(f"golden check failed: {len(problems)} problems", err=True)
+        raise typer.Exit(code=1)
+    typer.echo("golden check passed")
+
+
 @app.command()
 def render(
     repo: Annotated[str, typer.Argument(help="owner/name, or name if unique")],
@@ -623,7 +846,7 @@ def render(
     try:
         require_schema(engine)
         repo_info, pages = load_pages(engine, repo)
-    except SearchError as exc:
+    except (SearchError, SchemaMissingError) as exc:
         typer.echo(f"render failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     if not pages:
@@ -639,13 +862,13 @@ def render(
 def costs(
     repo: Annotated[str, typer.Argument(help="owner/name, or name if unique")],
 ) -> None:
-    """What writing and verifying a repository cost, per job, in USD and EUR."""
+    """What writing, verifying and asking about a repository cost, in USD and EUR."""
     settings = get_settings()
     engine = get_engine(settings)
     try:
         require_schema(engine)
         report = cost_report(engine, repo)
-    except SearchError as exc:
+    except (SearchError, SchemaMissingError) as exc:
         typer.echo(f"costs failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     rate = settings.usd_per_eur
@@ -665,6 +888,8 @@ def costs(
     def money(usd: float) -> str:
         return f"${usd:.4f} (EUR {to_eur(usd, rate):.4f})"
 
+    if report.asks:
+        typer.echo(f"  asks: {report.asks} questions, {money(report.ask_usd)}")
     typer.echo(
         f"  published pages: {money(report.live_write_usd)}; "
         f"current labels: {money(report.live_verify_usd)}; all jobs: {money(report.total_usd)}"

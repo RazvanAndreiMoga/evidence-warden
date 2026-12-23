@@ -62,6 +62,10 @@ class EdgeInfo:
     dst: int | None
     kind: str
     line: int | None
+    dst_name: str | None = None
+    """The target as written in the code."""
+    resolution: str | None = None
+    """exact, name (unique-name fallback), or None when unresolved (M1)."""
 
 
 @dataclass(frozen=True)
@@ -161,7 +165,14 @@ class RepoView:
                     sym.end_line,
                 )
         edges = [
-            EdgeInfo(ids[e.src], ids[e.dst] if e.dst is not None else None, e.kind, e.line)
+            EdgeInfo(
+                ids[e.src],
+                ids[e.dst] if e.dst is not None else None,
+                e.kind,
+                e.line,
+                e.name,
+                e.resolution,
+            )
             for e in build_graph(parsed)
             if e.kind in {"calls", "inherits"}
         ]
@@ -197,11 +208,23 @@ def load_repo_view(engine: Engine, spec: str) -> RepoView:
             )
         }
         edges = [
-            EdgeInfo(row.src_symbol_id, row.dst_symbol_id, row.kind, row.line)
+            EdgeInfo(
+                row.src_symbol_id,
+                row.dst_symbol_id,
+                row.kind,
+                row.line,
+                row.dst_name,
+                row.resolution,
+            )
             for row in session.execute(
-                select(Edge.src_symbol_id, Edge.dst_symbol_id, Edge.kind, Edge.line).where(
-                    Edge.repo_id == repo.id, Edge.kind.in_(("calls", "inherits"))
-                )
+                select(
+                    Edge.src_symbol_id,
+                    Edge.dst_symbol_id,
+                    Edge.kind,
+                    Edge.line,
+                    Edge.dst_name,
+                    Edge.resolution,
+                ).where(Edge.repo_id == repo.id, Edge.kind.in_(("calls", "inherits")))
             )
         ]
         return RepoView(repo.name, repo.url, repo.commit_sha, files, symbols, edges, repo.id)
