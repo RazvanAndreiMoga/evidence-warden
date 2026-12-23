@@ -86,9 +86,10 @@ def compare_write(
     spent = 0.0
     failed = 0
     try:
+        writers = _writers(writer)
         require_schema(engine)
         embedder = db_embedder(engine, settings)
-        for alias in _writers(writer):
+        for alias in writers:
             choice = ModelChoice(alias, llm.alias_model(alias, settings=settings), EFFORT)
             for name in repo or pinned_repos():
                 view = load_repo_view(engine, name)
@@ -146,11 +147,12 @@ def compare_verify(
     engine = get_engine(settings)
     missing = 0
     try:
+        writers = _writers(writer)
         require_schema(engine)
         choice = ModelChoice(
             Alias.VERIFIER, llm.alias_model(Alias.VERIFIER, settings=settings), VERIFIER_EFFORT
         )
-        for alias in _writers(writer):
+        for alias in writers:
             for name in repo or pinned_repos():
                 view = load_repo_view(engine, name)
                 rows = read_pages(pages_path(alias, view.name))

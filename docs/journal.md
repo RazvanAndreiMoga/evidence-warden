@@ -17,6 +17,7 @@ Format: **date: what happened.** Why it happened, and what was done about it.
 - **The large open-weight writer was worse and more expensive.** Its repairs made the difference: 17.5% of its first-draft sentences fail a citation check, against 7.9% for the frontier writer, and the repair rounds cost more than the drafts did ($2.56 against $2.33).
 - **M6 cost $1 more than agreed.** The limit was $17 and the total is about $18.0. Checking the comparison was estimated at $3.40 and cost $4.55, although M3's price per sentence ($1.55 for 1,204) already said $4.47. It also ran next to the last attacks, each job with its own cap but none on the sum. Jobs that share a limit now run one after the other, or get caps that add up to what is left.
 - **OpenRouter ran out of credit in the middle of the writing runs.** 129 of 132 pages were done; the verifier then failed on every call. Finished pages are saved one by one, so only the missing ones run again.
+- **A test passed here and failed in CI.** `warden compare write --writer judge` looked at the database before the writer's name. The development database has tables, so the test saw the right message; CI's is empty, so it saw "run `make migrate` first". The name is now checked first. Before a push, the integration tests should also run once against an empty database.
 - **A commit failed because `warden` was running.** The hooks use `uv run`, which reinstalls the package when `pyproject.toml` has changed, and Windows can't replace a running `warden.exe`.
 
 ## 2026-12-23 (M5)
