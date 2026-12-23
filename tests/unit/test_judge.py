@@ -277,6 +277,17 @@ def test_grades_are_saved_and_a_second_run_grades_only_what_is_missing(tmp_path:
     assert read_grades(path) == again.grades
 
 
+def test_grades_from_another_judge_model_are_not_reused(tmp_path: Path) -> None:
+    path = tmp_path / "grades.jsonl"
+    items = [ITEMS[0].to_grade()]
+    judge(FakeStructured(lambda *_: GOOD)).run(items, path)
+    model = FakeStructured(lambda *_: GOOD.replace('"correct"', '"wrong"', 1))
+    other = Judge(VIEWS, ModelChoice("judge", "provider/new", "medium"), lambda *_: None, model)
+    assert other.run(items, path).grades["ans-01"].correctness == "wrong"
+    assert len(model.calls) == 1
+    assert read_grades(path, "provider/judge-model")["ans-01"].correctness == "correct"
+
+
 def test_the_cost_of_a_retried_grade_counts_both_calls(tmp_path: Path) -> None:
     model = FakeStructured(lambda number, _: "not json" if number == 1 else GOOD)
     run = judge(model).run([ITEMS[0].to_grade()], tmp_path / "grades.jsonl")
@@ -285,7 +296,7 @@ def test_the_cost_of_a_retried_grade_counts_both_calls(tmp_path: Path) -> None:
 
 def test_an_unknown_label_in_a_file_is_an_error(tmp_path: Path) -> None:
     path = tmp_path / "grades.jsonl"
-    path.write_text(GOOD.replace("partly", "mostly")[:-1] + ', "key": "ans-01"}\n')
+    path.write_text(GOOD.replace("partly", "mostly")[:-1] + ', "key": "ans-01", "model": "m"}\n')
     with pytest.raises(EvalError, match="unknown label for ans-01"):
         read_grades(path)
 
@@ -374,7 +385,7 @@ def candidate(alias: str, errors: int, same_family: bool = False) -> Candidate:
     for n, key in enumerate(KEYS):
         shift = 1 if n < errors else 0
         grades[key] = Grade(
-            key, CORRECT[(n + shift) % 3], "", GROUNDED[(n + shift) % 3], "", cost_usd=0.01
+            key, CORRECT[(n + shift) % 3], "", GROUNDED[(n + shift) % 3], "", "m", cost_usd=0.01
         )
     return Candidate(alias, f"provider/{alias}", "medium", same_family, grades)
 

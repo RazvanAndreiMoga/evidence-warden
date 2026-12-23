@@ -31,8 +31,8 @@ The code is inside <repository_data> tags and the answer inside <answer> tags. B
 
 <!-- section: groundedness -->
 - `supported`: the cited lines show every statement about the code.
-- `partly`: the cited lines show the main point, but some other statement about the code is not shown by any cited line.
-- `unsupported`: the cited lines don't show the main point, or they contradict a statement in the answer.
+- `partly`: the cited lines show the main point, but they don't show, or they contradict, some other statement about the code.
+- `unsupported`: the cited lines don't show the main point, or they contradict it.
 
 <!-- section: task -->
 Question:

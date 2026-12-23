@@ -1,0 +1,30 @@
+{"item": "mis-001", "label": "unverifiable", "reason": "Lines 382–385 show what `find_dotenv` does when no file is found, not what `Variable` stores."}
+{"item": "mis-002", "label": "unverifiable", "reason": "Lines 444–451 define the CLI help option and show no response decoder logic."}
+{"item": "mis-003", "label": "unverifiable", "reason": "Lines 76–84 merge OAuth scopes and do not show how dependencies are executed."}
+{"item": "mis-004", "label": "unverifiable", "reason": "Lines 417–428 of fastapi/openapi/models.py declare OpenAPI model fields and do not show the logs fixture or telemetry configuration."}
+{"item": "mis-005", "label": "unverifiable", "reason": "Lines 22–32 unwrap callables and partials; they do not show the validation exception handler or its response."}
+{"item": "mis-006", "label": "unverifiable", "reason": "Lines 409–443 define CLI options, not async client methods."}
+{"item": "mis-007", "label": "unverifiable", "reason": "Lines 107–120 define RequestError and store its associated request; they do not show redirect handling."}
+{"item": "mis-008", "label": "unverifiable", "reason": "Lines 674–686 define the `Response.encoding` setter and show nothing about trace events or verbose output."}
+{"item": "mis-009", "label": "unverifiable", "reason": "Lines 121–131 of fastapi/openapi/models.py declare OpenAPI Schema fields and do not show the dependencies models module."}
+{"item": "mis-010", "label": "unverifiable", "reason": "Lines 635–639 define `Response.content` and show nothing about CLI option arguments."}
+{"item": "mis-011", "label": "unverifiable", "reason": "Lines 68–69 define request and response content type aliases, not the Auth class or its methods."}
+{"item": "mis-012", "label": "unverifiable", "reason": "Lines 14, 375, and 734 declare Path, Query, and Header, not solve_dependencies or its override logic."}
+{"item": "mis-013", "label": "unverifiable", "reason": "Lines 24–35 and 39–45 compute the default .env path and configure the file option, but show no console-script registration."}
+{"item": "mis-014", "label": "unverifiable", "reason": "Lines 174–209 define ValidationException and show neither OpenIdConnect's documentation nor its model."}
+{"item": "mis-015", "label": "unverifiable", "reason": "fastapi/openapi/utils.py:132–156 defines an OpenAPI security helper and does not show the routing module’s imports."}
+{"item": "mis-016", "label": "unverifiable", "reason": "Lines 67–68 and 94–102 define a parser exception and show reader logic, not the signature or return value of `resolve_variables`."}
+{"item": "mis-017", "label": "unverifiable", "reason": "Lines 92–97 show `Reader.read` returning a string or raising an error, not how `with_warn_for_invalid_lines` logs or yields bindings."}
+{"item": "mis-018", "label": "unverifiable", "reason": "Lines 145–190 and 196–207 define query endpoints and do not show `get_typed_signature` or how it resolves annotations."}
+{"item": "mis-019", "label": "unverifiable", "reason": "Lines 112–122 show `DotEnv.get`, not the definition of `Binding`."}
+{"item": "mis-020", "label": "unverifiable", "reason": "Line 1 only re-exports Starlette’s GZipMiddleware and shows nothing about get_definitions."}
+{"item": "mis-021", "label": "unverifiable", "reason": "Lines 387, 419, and 679 define tests for dotenv functions and do not show what the `cli` group stores in the Click context."}
+{"item": "mis-022", "label": "unverifiable", "reason": "Lines 211–215 raise a ValueError for an unsupported proxy scheme and say nothing about response-body handling."}
+{"item": "mis-023", "label": "unverifiable", "reason": "Lines 39–43 show only the start of the `request()` signature and do not show how `Request` handles its body at construction."}
+{"item": "mis-024", "label": "unverifiable", "reason": "Lines 475–517 and 546–578 concern redirect handling and do not show `get_lexer_for_response`."}
+{"item": "mis-025", "label": "unverifiable", "reason": "Lines 26–29 define the CI matrix's operating system and Python versions, not how Literal or Variable objects are yielded."}
+{"item": "mis-026", "label": "unverifiable", "reason": "Lines 116–131 implement the set command and do not show how parse_binding handles an export prefix."}
+{"item": "mis-027", "label": "unverifiable", "reason": "Lines 224–246 define the OpenAPI schema URL setting and do not show how `Path` declares a path parameter."}
+{"item": "mis-028", "label": "unverifiable", "reason": "Lines 350–369 split and buffer text; they do not show what happens when `encoding` is set after `text` has been accessed."}
+{"item": "mis-029", "label": "unverifiable", "reason": "Lines 337–341 show the signature of `find_dotenv`, not the `dotenv` magic's argument declaration."}
+{"item": "mis-030", "label": "unverifiable", "reason": "Lines 14–19 define the `--override` option and do not show `Reader.read_regex`."}

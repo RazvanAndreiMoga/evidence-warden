@@ -62,6 +62,8 @@ class Grade:
     correctness_reason: str
     groundedness: str
     groundedness_reason: str
+    model: str
+    """The judge model: a grade from another one is never reused."""
     cost_usd: float = 0.0
 
 
@@ -140,13 +142,15 @@ class Judge:
             _reason(output.correctness_reason),
             output.groundedness,
             _reason(output.groundedness_reason),
+            self.choice.model,
             round(sum(costs), 6),
         )
 
     def run(self, items: Sequence[ToGrade], path: Path, *, concurrency: int = 4) -> GradeRun:
-        """Grade every item that `path` has no grade for; each grade is saved at once."""
+        """Grade every item that `path` has no grade from this model for; each is saved at once."""
         wanted = {item.key for item in items}
-        run = GradeRun({k: g for k, g in read_grades(path).items() if k in wanted})
+        saved = read_grades(path, self.choice.model)
+        run = GradeRun({k: g for k, g in saved.items() if k in wanted})
         lock = threading.Lock()
 
         def one(item: ToGrade) -> None:
@@ -172,7 +176,8 @@ class Judge:
         return run
 
 
-def read_grades(path: Path) -> dict[str, Grade]:
+def read_grades(path: Path, model: str | None = None) -> dict[str, Grade]:
+    """The saved grades by item; only those of `model`, if given."""
     grades = {}
     for data in read_jsonl(path):
         try:
@@ -181,5 +186,6 @@ def read_grades(path: Path) -> dict[str, Grade]:
             raise EvalError(f"{path}: {exc}") from None
         if grade.correctness not in CORRECTNESS or grade.groundedness not in GROUNDEDNESS:
             raise EvalError(f"{path}: unknown label for {grade.key}")
-        grades[grade.key] = grade
+        if model is None or grade.model == model:
+            grades[grade.key] = grade
     return grades

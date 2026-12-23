@@ -81,7 +81,7 @@ from evidence_warden.calibration.sets import (
     natural_result,
 )
 from evidence_warden.cli_common import ASK_EFFORT, Effort, load_views, printable_stdout
-from evidence_warden.cli_evals import judge_app
+from evidence_warden.cli_evals import eval_app, judge_app
 from evidence_warden.config import Settings, get_settings
 from evidence_warden.db.models import Page, Repo
 from evidence_warden.db.session import SchemaMissingError, get_engine, require_schema, upgrade
@@ -968,6 +968,7 @@ golden_app = typer.Typer(
 )
 app.add_typer(golden_app, name="golden")
 app.add_typer(judge_app, name="judge")
+app.add_typer(eval_app, name="eval")
 
 
 @golden_app.command("check")

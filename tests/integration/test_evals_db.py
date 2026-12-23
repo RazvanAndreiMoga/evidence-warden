@@ -23,7 +23,9 @@ from evidence_warden.agents.store import DbVerifyStore
 from evidence_warden.agents.structured import ModelChoice
 from evidence_warden.config import Settings
 from evidence_warden.db import session as db
-from evidence_warden.db.models import EMBED_DIM, Base, Claim, Page
+from evidence_warden.db.models import EMBED_DIM, Base, Claim, EvalResult, Page
+from evidence_warden.evals.results import Metric, SuiteResult, save_to_db
+from evidence_warden.evals.suites import citations, claims, cost
 from evidence_warden.index.embed import CachedEmbedder, MemoryStore
 from evidence_warden.index.pipeline import index_repository
 from evidence_warden.llm import Embeddings, InputType
@@ -93,7 +95,8 @@ def pages(engine: Engine, view: RepoView) -> None:
         page = Page(
             repo_id=view.repo_id, write_id="w" * 32, slug="core", title="Core", kind="module",
             focus="F.", position=1, writer_alias="writer", writer_model="test/writer",
-            effort="high", prompt_version="p", stats={},
+            effort="high", prompt_version="p",
+            stats={"claims_drafted": 5, "valid_location_at_draft": 4, "valid_at_draft": 3},
         )  # fmt: skip
         session.add(page)
         session.flush()
@@ -206,3 +209,48 @@ def test_costs_list_a_rewrite_with_the_claims_it_changed(engine: Engine, view: R
     assert job.cost_usd == pytest.approx(report.cost_usd)
     assert costs.live_rewrite_usd == pytest.approx(job.cost_usd)
     assert costs.live_verify_usd == 0
+
+
+@pytest.mark.usefixtures("pages")
+def test_the_database_suites_measure_the_pages(engine: Engine, view: RepoView) -> None:
+    rewrite(engine, view, "u" * 32)
+    found = {m.name: m for m in claims(engine, [view]).metrics if m.repo is None}
+    assert {name: (m.value, m.n) for name, m in found.items()} == {
+        "confirmed": (0.5, 4),
+        "contradicted_first": (0.5, 4),
+        "contradicted_now": (0.25, 4),
+    }
+    found = {m.name: m for m in citations(engine, [view]).metrics if m.repo is None}
+    # The sentence that stayed false isn't published, so its citations don't count.
+    assert (found["published_exist"].value, found["published_exist"].n) == (1.0, 3)
+    assert (found["draft_exist"].value, found["draft_valid"].value) == (0.8, 0.6)
+
+    found = {m.name: m for m in cost(engine, [view], [], usd_per_eur=2.0).metrics if not m.repo}
+    spent = cost_report(engine, "acme/demo").live_rewrite_usd
+    assert found["eur_per_repo"].value == pytest.approx(spent / 2)
+    assert found["eur_per_1000"].value == pytest.approx(1000 * spent / 2 / 3)
+    assert "eur_per_question" not in found
+
+
+@pytest.mark.usefixtures("pages")
+def test_a_citation_that_left_the_index_is_caught(engine: Engine, view: RepoView) -> None:
+    with Session(engine) as session, session.begin():
+        claim = session.scalars(select(Claim).where(Claim.position == 0)).one()
+        claim.citations = [{"path": CORE, "start": 20, "end": 9_999}]
+    found = {m.name: m.value for m in citations(engine, [view]).metrics if m.repo is None}
+    assert found["published_exist"] == 0.5
+
+
+def test_each_metric_is_a_row(engine: Engine) -> None:
+    metrics = [
+        Metric("claims", "confirmed", None, 0.8, 10, 0.7, 0.9),
+        Metric("claims", "confirmed", "acme/demo", 0.8, 1),
+    ]
+    save_to_db(engine, "e" * 32, {"claims": SuiteResult(metrics)})
+    with Session(engine) as session:
+        rows = session.scalars(select(EvalResult).order_by(EvalResult.id)).all()
+        assert [(r.run_id, r.suite, r.repo, r.metric, r.value, r.n) for r in rows] == [
+            ("e" * 32, "claims", None, "confirmed", 0.8, 10),
+            ("e" * 32, "claims", "acme/demo", "confirmed", 0.8, 1),
+        ]
+        assert (rows[0].ci_low, rows[0].ci_high, rows[1].ci_low) == (0.7, 0.9, None)
