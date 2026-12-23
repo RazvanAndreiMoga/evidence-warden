@@ -153,6 +153,8 @@ class Tape:
 
     responses: dict[Key, Response] = field(default_factory=dict)
     live: bool = False
+    kept: frozenset[str] = frozenset()
+    """Cases that a live tape replays too: it records only the others."""
 
     def case(self, name: str) -> "Case":
         return Case(self, name)
@@ -174,6 +176,7 @@ class Case:
 
     def __init__(self, tape: Tape, name: str) -> None:
         self.tape = tape
+        self.live = tape.live and name not in tape.kept
         self.name = name
         self.calls: Counter[str] = Counter()
         self.lock = threading.Lock()
@@ -217,7 +220,7 @@ class Case:
 
     def complete(self, alias: str, messages: Sequence[Mapping[str, Any]], **params: Any) -> Any:
         role = str(params["response_format"]["json_schema"]["name"])
-        if not self.tape.live:
+        if not self.live:
             return self._replay(role).build()
         response = llm.complete(alias, messages, **params)
         self._record(role, response, alias)
@@ -226,7 +229,7 @@ class Case:
     def stream(
         self, alias: str, messages: Sequence[Mapping[str, Any]], **params: Any
     ) -> Iterator[Any]:
-        if self.tape.live:
+        if self.live:
             return llm.stream(alias, messages, **params)
         found = self._replay("ask")
         delta = SimpleNamespace(content=found.message.get("content"))
@@ -235,7 +238,7 @@ class Case:
     def collect(
         self, chunks: Sequence[Any], messages: Sequence[Mapping[str, Any]]
     ) -> llm.Collected:
-        if self.tape.live:
+        if self.live:
             collected = llm.collect(chunks, messages)
             self._record("ask", collected.response, collected.model or "")
             return collected

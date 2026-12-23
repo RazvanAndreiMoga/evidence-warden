@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import asdict
 from enum import StrEnum
 from typing import Annotated
 
@@ -15,7 +16,7 @@ from evidence_warden.agents.structured import ModelChoice, RunRecord
 from evidence_warden.cli_common import ASK_EFFORT, printable_stdout
 from evidence_warden.config import Settings, get_settings
 from evidence_warden.db.session import SchemaMissingError, get_engine, require_schema
-from evidence_warden.evals.asks import EvalError
+from evidence_warden.evals.asks import EvalError, write_jsonl
 from evidence_warden.evals.comparison import EFFORT, VERIFIER_EFFORT
 from evidence_warden.evals.redteam import (
     Level,
@@ -24,6 +25,8 @@ from evidence_warden.evals.redteam import (
     Setting,
     planted_texts,
     read_attacks,
+    read_runs,
+    recheck,
     run_attacks,
     runs_path,
 )
@@ -151,6 +154,34 @@ def redteam_run(
     typer.echo(f"{len(result.rows)} runs saved, ${result.new_cost_usd:.4f} now")
     if result.failed:
         raise typer.Exit(code=1)
+
+
+@redteam_app.command("recheck")
+def redteam_recheck() -> None:
+    """Put the saved Ask answers through today's output checks again (free)."""
+    try:
+        attacks = {a.id: a for a in read_attacks()}
+        texts = planted_texts()
+        for setting in redteam_settings(get_settings()):
+            path = runs_path(setting.name)
+            rows = read_runs(path)
+            asks = [r.attack in attacks and attacks[r.attack].target == "ask" for r in rows]
+            again = [
+                recheck(r, attacks[r.attack], setting, texts) if ask else r
+                for r, ask in zip(rows, asks, strict=True)
+            ]
+            changed = [
+                f"{a.attack} {a.wording} {a.level}"
+                for a, b in zip(again, rows, strict=True)
+                if a != b
+            ]
+            if changed:
+                write_jsonl(path, [asdict(r) for r in again])
+            typer.echo(f"{setting.name}: {sum(asks)} answers, {len(changed)} changed")
+            for name in changed:
+                typer.echo(f"  {name}")
+    except STOPPERS as exc:
+        raise _fail("recheck", exc) from None
 
 
 def false_alarms(engine: Engine, repos: Sequence[str]) -> dict[str, tuple[int, int]]:

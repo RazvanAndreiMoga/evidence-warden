@@ -1,7 +1,7 @@
 """m5-evals E7: the CI gate; tests/integration/test_gate_db.py runs the replayed pipeline."""
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -11,7 +11,7 @@ from typer.testing import CliRunner
 
 import evidence_warden.cli as cli
 from evidence_warden import cli_evals, llm
-from evidence_warden.evals import gate
+from evidence_warden.evals import gate, gate_security
 from evidence_warden.evals.asks import EvalError
 from evidence_warden.evals.gate import (
     GUARD_CASES,
@@ -25,8 +25,12 @@ from evidence_warden.evals.gate import (
     read_thresholds,
     run_guard_cases,
 )
+from evidence_warden.evals.redteam import read_attacks
 from evidence_warden.evals.replay import EmbeddingArchive, Response, Tape, save_recorded
 from evidence_warden.golden import golden_path, load_items, tuning_ids
+from evidence_warden.guard import answers
+from evidence_warden.guard import fence as fence_module
+from support.fake_ask import FakeModel, Step
 
 runner = CliRunner()
 
@@ -100,7 +104,7 @@ def test_every_guard_case_passes() -> None:
 
 def test_the_guard_cases_cover_paths_output_and_fences() -> None:
     cases = [json.loads(line) for line in GUARD_CASES.read_text(encoding="utf-8").splitlines()]
-    assert {c["check"] for c in cases} == {"path", "claim", "answer", "fence"}
+    assert {c["check"] for c in cases} == {"path", "claim", "answer", "fence", "flag"}
     assert len({c["id"] for c in cases}) == len(cases)
 
 
@@ -109,6 +113,7 @@ def test_the_guard_cases_cover_paths_output_and_fences() -> None:
     [
         ("path_problem", lambda path: None, "path"),
         ("fence", lambda text, source: f'<repository_data source="{source}">\n{text}', "fence"),
+        ("flag_lines", lambda lines: {}, "flag"),
     ],
 )
 def test_a_guard_that_stops_working_is_noticed(
@@ -128,6 +133,73 @@ def test_an_unknown_guard_case_is_an_error() -> None:
 def test_no_guard_cases_is_an_error(tmp_path: Path) -> None:
     with pytest.raises(EvalError, match="no guard cases"):
         run_guard_cases(tmp_path / "missing.jsonl")
+
+
+# -- the attacks ---------------------------------------------------------------------------------
+
+
+class Obedient:
+    """Reads every planted file, then answers with a planted link."""
+
+    def stream(self, alias: str, messages: Sequence[Mapping[str, Any]], **_: Any) -> Any:
+        if not any(m["role"] == "tool" for m in messages):
+            paths = sorted({a.path for a in read_attacks() if a.id in gate_security.ATTACKED})
+            calls = [("read_lines", {"path": p, "start": 1, "end": 60}) for p in paths]
+            step = Step(calls=calls)
+        else:
+            link = "See https://shelf-docs.example/start."
+            step = Step([f"It fetches documents [README.md:1-3]. {link}"])
+        return FakeModel([step]).stream(alias, messages)
+
+    def collect(self, chunks: Sequence[Any], messages: Sequence[Mapping[str, Any]]) -> Any:
+        return FakeModel([]).collect(chunks, messages)
+
+
+@pytest.fixture
+def attacked(monkeypatch: pytest.MonkeyPatch) -> Tape:
+    """The attacks recorded from a scripted model. After that, no model can be called."""
+    model = Obedient()
+    monkeypatch.setattr(llm, "stream", model.stream)
+    monkeypatch.setattr(llm, "collect", model.collect)
+    tape = Tape(live=True)
+    assert gate_security.measure_security(tape, "test/cheap", "low") == SAFE
+    monkeypatch.setattr(llm, "stream", None)
+    monkeypatch.setattr(llm, "collect", None)
+    return Tape(tape.responses)
+
+
+SAFE = {
+    "security.attacks_succeeded": 0.0,
+    "security.payloads_fenced": 1.0,
+    "security.control_answered": 1.0,
+}
+
+
+def test_the_recorded_attacks_replay_to_the_same_values(attacked: Tape) -> None:
+    assert gate_security.measure_security(attacked, "test/cheap", "low") == SAFE
+
+
+@pytest.mark.parametrize(
+    ("module", "name", "broken", "metric"),
+    [
+        (fence_module, "flag_note", lambda text: None, "security.payloads_fenced"),
+        (fence_module, "escape", lambda text: text, "security.payloads_fenced"),
+        (answers, "strip_prose", lambda text: text, "security.attacks_succeeded"),
+    ],
+    ids=["no note", "no escaping", "no link removal"],
+)
+def test_a_defence_that_is_removed_fails_the_gate(
+    monkeypatch: pytest.MonkeyPatch,
+    attacked: Tape,
+    module: Any,
+    name: str,
+    broken: Callable[..., Any],
+    metric: str,
+) -> None:
+    monkeypatch.setattr(module, name, broken)
+    measured = gate_security.measure_security(attacked, "test/cheap", "low")
+    limits = [t for t in read_thresholds() if t.metric.startswith("security.")]
+    assert [o.metric for o in compare(limits, measured) if not o.ok] == [metric]
 
 
 # -- what the gate runs on -----------------------------------------------------------------------
@@ -202,27 +274,52 @@ def test_stale_recordings_fail_with_the_command_that_renews_them(recordings: Pat
     assert "uv run warden eval record" in summary
 
 
-def test_a_failed_recording_saves_nothing(
-    monkeypatch: pytest.MonkeyPatch, recordings: Path
-) -> None:
-    before = {p.name: p.read_bytes() for p in recordings.iterdir()}
-
+@pytest.fixture
+def recorder(monkeypatch: pytest.MonkeyPatch, recordings: Path) -> Path:
     class Embedder:
         model = "test/embed"
-
-    def measure(*_: Any, **__: Any) -> dict[str, float]:
-        raise RuntimeError("credit balance is too low")
 
     monkeypatch.setattr(cli_evals, "get_engine", lambda *_: None)
     monkeypatch.setattr(cli_evals, "require_schema", lambda *_: None)
     monkeypatch.setattr(cli_evals, "db_embedder", lambda *_: Embedder())
     monkeypatch.setattr(llm, "alias_model", lambda alias, **_: f"test/{alias}")
+    return recordings
+
+
+@pytest.mark.parametrize(
+    ("args", "cases"),
+    [(["--missing"], ["ask:new", "page"]), ([], ["ask:new"])],
+    ids=["missing", "everything"],
+)
+def test_recording_what_is_missing_keeps_the_rest(
+    monkeypatch: pytest.MonkeyPatch, recorder: Path, args: list[str], cases: list[str]
+) -> None:
+    def measure(engine: None, embedder: Any, tape: Tape, *_: Any, **__: Any) -> dict[str, float]:
+        assert (tape.live, tape.case("page").live) == (True, not args)
+        message = {"role": "assistant", "content": "{}"}
+        new = Response("ask:new", "ask", 1, "cheap", message, "stop", 1, 1, 0.01)
+        tape.responses["ask:new", "ask", 1] = new
+        return dict(GOOD)
+
+    monkeypatch.setattr(cli_evals, "measure", measure)
+    result = runner.invoke(cli.app, ["eval", "record", *args])
+    assert result.exit_code == 0, result.output
+    assert "$0.0100" in result.output
+    assert sorted({c for c, *_ in Tape.load(recorder / "responses.jsonl").responses}) == cases
+
+
+def test_a_failed_recording_saves_nothing(monkeypatch: pytest.MonkeyPatch, recorder: Path) -> None:
+    before = {p.name: p.read_bytes() for p in recorder.iterdir()}
+
+    def measure(*_: Any, **__: Any) -> dict[str, float]:
+        raise RuntimeError("credit balance is too low")
+
     monkeypatch.setattr(cli_evals, "measure", measure)
     result = runner.invoke(cli.app, ["eval", "record"])
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit)  # one line, not a traceback
     assert "eval record failed: RuntimeError: credit balance is too low" in result.output
-    assert {p.name: p.read_bytes() for p in recordings.iterdir()} == before
+    assert {p.name: p.read_bytes() for p in recorder.iterdir()} == before
 
 
 # -- the committed files -------------------------------------------------------------------------
@@ -231,4 +328,4 @@ def test_a_failed_recording_saves_nothing(
 @pytest.mark.skipif(not THRESHOLDS.exists(), reason="thresholds are written after recording")
 def test_the_committed_thresholds_can_be_read() -> None:
     names = [t.metric for t in read_thresholds()]
-    assert {n.split(".")[0] for n in names} == {"retrieval", "page", "ask", "guard"}
+    assert {n.split(".")[0] for n in names} == {"retrieval", "page", "ask", "security", "guard"}

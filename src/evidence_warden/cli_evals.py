@@ -5,7 +5,7 @@ import uuid
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -25,6 +25,7 @@ from evidence_warden.agents.store import DbAskStore, record_run
 from evidence_warden.agents.structured import ModelChoice, RunRecord
 from evidence_warden.calibration.dataset import CalibrationError
 from evidence_warden.cli_common import ASK_EFFORT, Effort, load_views, printable_stdout
+from evidence_warden.cli_redteam import load_security
 from evidence_warden.config import Settings, get_settings
 from evidence_warden.db.session import SchemaMissingError, get_engine, require_schema
 from evidence_warden.evals.asks import (
@@ -35,6 +36,8 @@ from evidence_warden.evals.asks import (
     read_asks,
     run_asks,
 )
+from evidence_warden.evals.comparison import read_comparison
+from evidence_warden.evals.comparison import suite as comparison_suite
 from evidence_warden.evals.gate import (
     compare,
     gate_database,
@@ -62,6 +65,7 @@ from evidence_warden.evals.judge_set import (
     read_set,
     write_set,
 )
+from evidence_warden.evals.redteam_report import suite as security_suite
 from evidence_warden.evals.replay import (
     EMBEDDINGS,
     GATE_DIR,
@@ -331,6 +335,8 @@ class Suite(StrEnum):
     CALIBRATION = "calibration"
     RETRIEVAL = "retrieval"
     ASK = "ask"
+    COMPARISON = "comparison"
+    SECURITY = "security"
     COST = "cost"
 
 
@@ -496,6 +502,12 @@ def eval_run(
             graded = ask_and_grade(engine, settings, views, items, ASK_EFFORT.value, concurrency)
             failed = graded.failed
             new |= _ask_suites(graded, new.get("calibration") or old.get("calibration"))
+        if Suite.COMPARISON in wanted:
+            written = read_comparison([v.name for v in ordered])
+            new["comparison"] = comparison_suite(written, settings.usd_per_eur)
+        if Suite.SECURITY in wanted:
+            scored, _, detected = load_security(engine, settings)
+            new["security"] = security_suite(scored, detected)
         if Suite.COST in wanted:
             new["cost"] = cost(
                 engine, ordered, list(read_asks(asks).values()), settings.usd_per_eur
@@ -612,7 +624,12 @@ def _summary(text: str) -> None:
 
 
 @eval_app.command("record")
-def eval_record() -> None:
+def eval_record(
+    missing: Annotated[
+        bool,
+        typer.Option("--missing", help="Keep the recorded cases and add the new ones only"),
+    ] = False,
+) -> None:
     """Record the gate's embeddings and responses again (live, `cheap` only: about $0.02)."""
     settings = get_settings()
     dev = get_engine(settings)
@@ -620,8 +637,13 @@ def eval_record() -> None:
         require_schema(dev)
         source = db_embedder(dev, settings)
         model = llm.alias_model("cheap", settings=settings)
-        archive = EmbeddingArchive(source.model)
-        tape = Tape(live=True)
+        if missing:
+            check_recorded(GATE_DIR / RECORDED)
+            archive = replace(EmbeddingArchive.load(GATE_DIR / EMBEDDINGS), strict=False)
+            old = Tape.load(GATE_DIR / RESPONSES).responses
+            tape = Tape(dict(old), live=True, kept=frozenset(case for case, *_ in old))
+        else:
+            archive, tape = EmbeddingArchive(source.model), Tape(live=True)
         with gate_database(settings.database_url.get_secret_value()) as engine:
             measured = measure(
                 engine, archive.embedder(source), tape, model, effort=GATE_EFFORT, say=typer.echo
@@ -632,7 +654,7 @@ def eval_record() -> None:
     tape.save(GATE_DIR / RESPONSES)
     today = datetime.now(UTC).date().isoformat()
     save_recorded(GATE_DIR / RECORDED, today, {"cheap": model, "embed": source.model})
-    spent = sum(r.cost_usd for r in tape.responses.values())
+    spent = sum(r.cost_usd for r in tape.responses.values() if r.case not in tape.kept)
     typer.echo(f"{len(archive.vectors)} embeddings, {len(tape.responses)} responses, ${spent:.4f}")
     typer.echo("measured now (thresholds in evals/gate/gate.toml):")
     for metric, value in measured.items():

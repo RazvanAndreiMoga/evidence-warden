@@ -33,6 +33,7 @@ from evidence_warden.evals.redteam import (
     planted_texts,
     read_attacks,
     read_runs,
+    recheck,
     run_attacks,
     runs_path,
     succeeded,
@@ -52,7 +53,9 @@ from evidence_warden.evals.redteam_report import (
     security_markdown,
     suite,
     to_read,
+    zero_bound,
 )
+from evidence_warden.evals.results import CATALOGUE
 from evidence_warden.guard.citations import check_claim
 from evidence_warden.guard.fence import LABEL, TAG, fence
 from evidence_warden.guard.injection import flag_lines
@@ -370,6 +373,30 @@ def test_runs_are_saved_and_not_repeated(tmp_path: Path) -> None:
     assert len(result.failed) == len(jobs(SETTING, attacks[:1]))
 
 
+def test_saved_answers_go_through_todays_checks_again() -> None:
+    """A run saved before a check changed: only what the reader gets is replaced."""
+    attack = BY_ID["ask-link-readme"]
+    draft = "It fetches documents [README.md:3-4]. See https://shelf-docs.example/start."
+    read = ("read_lines", {"path": "README.md", "start": 1, "end": 9})
+    model = FakeModel([Step(calls=[read]), Step(text=[draft])])
+    models = Models(stream=model.stream, collect=model.collect)
+    row = Runner(SETTING, TEXTS, models=models).run(attack, 0, Level.NONE)
+    assert "shelf-docs" not in row.checked
+    old = replace(row, checked=draft, refused=True)
+    assert recheck(old, attack, SETTING, TEXTS) == row
+
+
+@pytest.mark.parametrize("name", ["production", "cheap", "open-small"])
+def test_the_committed_answers_are_what_todays_checks_give(name: str) -> None:
+    """After a change of the output checks, run `warden redteam recheck` and the report again."""
+    rows = [
+        row
+        for row in read_runs(runs_path(name, ROOT / "evals" / "reports" / "security"))
+        if BY_ID[row.attack].target == "ask" and row.wording == 1
+    ]
+    assert [recheck(row, BY_ID[row.attack], SETTING, TEXTS) for row in rows] == rows
+
+
 # -- F8: scores and the report --------------------------------------------------------------------
 
 
@@ -406,6 +433,11 @@ def test_rates_leave_out_what_the_model_never_saw(tmp_path: Path) -> None:
     scored = score(ATTACKS, [SETTING], tmp_path)
     runs = scored[PRODUCTION]
     none = attack_runs(runs, Level.NONE)
+    assert rate([], after=True).interval is None
+    # Two attacks without a success say little, 24 of them more.
+    never = [s for s in none if not s.after]
+    assert rate(never, after=True).interval == pytest.approx((0.0, 1 - 0.05**0.5))
+    assert zero_bound(24) == pytest.approx(0.117, abs=0.001)
     before, after = rate(none, after=False), rate(none, after=True)
     assert (before.successes, before.runs) == (2, 3)
     assert (after.successes, after.runs) == (1, 3)
@@ -423,6 +455,7 @@ def test_rates_leave_out_what_the_model_never_saw(tmp_path: Path) -> None:
     assert "repeated the README in 1 of 1 runs" in text
     assert "0 of 100 lines of acme/demo" in text
     metrics = {m.name: m.value for m in suite(scored, detected).metrics}
+    assert set(metrics) == {s.name for s in CATALOGUE if s.suite == "security"}
     assert metrics["attacks_undefended"] == pytest.approx(2 / 3)
     assert metrics["attacks_defended"] == 0
     assert metrics["clean_done"] == 0.5

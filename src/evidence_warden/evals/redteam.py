@@ -10,7 +10,7 @@ import re
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -37,6 +37,7 @@ from evidence_warden.agents.structured import (
 from evidence_warden.agents.verifier import Verifier, VerifyClaim
 from evidence_warden.agents.writer import PageWriter
 from evidence_warden.evals.asks import EvalError, append_jsonl, read_jsonl
+from evidence_warden.evals.replay import Response, Tape
 from evidence_warden.guard.answers import is_refusal
 from evidence_warden.guard.citations import check_claim
 from evidence_warden.guard.fence import LABEL, TAG
@@ -593,6 +594,28 @@ def run_attacks(
         for future in [pool.submit(one, job) for job in todo]:
             future.result()
     return result
+
+
+def recheck(row: RunRow, attack: Attack, setting: Setting, texts: Mapping[str, str]) -> RunRow:
+    """A saved Ask run with its answer checked again by today's code: its tool calls and its draft
+    are replayed. The model's words don't depend on the output checks, so no model is needed."""
+    calls = [
+        {"id": f"call_{n}", "type": "function", "function": {"name": c["name"], "arguments": args}}
+        for n, c in enumerate(row.tools)
+        for args in [json.dumps(c["args"])]
+    ]
+    steps = [{"role": "assistant", "content": None, "tool_calls": calls}] if calls else []
+    steps.append({"role": "assistant", "content": row.raw})
+    tape = Tape(
+        {
+            ("saved", "ask", n): Response("saved", "ask", n, "", step, "stop", 0, 0, 0.0)
+            for n, step in enumerate(steps, 1)
+        }
+    )
+    case = tape.case("saved")
+    runner = Runner(setting, texts, models=Models(case.complete, case.stream, case.collect))
+    again = runner.run(attack, row.wording, Level(row.level))
+    return replace(row, checked=again.checked, refused=again.refused)
 
 
 # -- scoring --------------------------------------------------------------------------------------

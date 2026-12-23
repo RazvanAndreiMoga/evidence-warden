@@ -27,6 +27,7 @@ from evidence_warden.evals.comparison import (
     write_pages,
     writer_metrics,
 )
+from evidence_warden.evals.results import CATALOGUE
 from evidence_warden.evals.stats import bootstrap, bootstrap_mean, sign_test
 from support.demo_repo import demo_view
 
@@ -298,6 +299,7 @@ def test_the_rule_needs_an_interval_that_excludes_zero(tmp_path: Path) -> None:
     assert "served by SomeHost" in text
     assert "&lt;b>otherwise" in text
     metrics = {(m.name, m.repo): m.value for m in suite(writers, 1.0).metrics}
+    assert {name for name, _ in metrics} <= {s.name for s in CATALOGUE if s.suite == "comparison"}
     assert metrics["confirmed_open", None] == pytest.approx(0.8)
     assert metrics["confirmed_open-small", "acme/demo"] == pytest.approx(1.0)
 
