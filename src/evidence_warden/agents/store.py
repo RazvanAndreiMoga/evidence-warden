@@ -3,20 +3,28 @@
 Specs: m2-write (scope 6 and 8), m3-verify (scope 6 and 8), m4-ask-mcp (scope 4).
 """
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from typing import Protocol
 
-from sqlalchemy import Engine, delete, select, update
+from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from evidence_warden.agents.ask import AskResult
 from evidence_warden.agents.planner import PageSpec
-from evidence_warden.agents.schemas import Citation
+from evidence_warden.agents.schemas import LABELS, Citation, Label
 from evidence_warden.agents.structured import ModelChoice, RunRecord
 from evidence_warden.agents.verifier import Verdict, VerifyClaim
 from evidence_warden.agents.writer import PageResult
 from evidence_warden.db.models import Ask, Claim, Page, Plan, Run
+
+
+def _label(status: str | None) -> Label:
+    for label in LABELS:
+        if label == status:
+            return label
+    raise ValueError(f"unknown label {status!r}")
 
 
 class WriteStore(Protocol):
@@ -190,6 +198,64 @@ class DbVerifyStore:
                 )
                 for claim_id, text, citations, slug in session.execute(query)
             ]
+
+    def labelled_claims(self, repo_id: int | None) -> list[tuple[VerifyClaim, Verdict]]:
+        """The published claims that have a label, with it (m5-evals, scope 1 and 3)."""
+        query = (
+            select(Claim.id, Claim.text, Claim.citations, Page.slug, Claim.status, Claim.reason)
+            .join(Page, Claim.page_id == Page.id)
+            .where(
+                Page.repo_id == _require(repo_id),
+                Claim.citation_valid.is_(True),
+                Claim.status.is_not(None),
+            )
+            .order_by(Page.position, Claim.position)
+        )
+        with Session(self.engine) as session:
+            return [
+                (
+                    VerifyClaim(
+                        key=str(claim_id),
+                        text=text,
+                        citations=tuple(Citation.model_validate(c) for c in citations),
+                        page=slug,
+                    ),
+                    Verdict(str(claim_id), _label(status), reason or ""),
+                )
+                for claim_id, text, citations, slug, status, reason in session.execute(query)
+            ]
+
+    def first_labels(self, repo_id: int | None) -> Counter[str]:
+        """How many claims got each label at their first check, before any rewrite."""
+        first = func.coalesce(Claim.rewrites[0]["status"].astext, Claim.status)
+        query = (
+            select(first, func.count())
+            .join(Page, Claim.page_id == Page.id)
+            .where(
+                Page.repo_id == _require(repo_id),
+                Claim.citation_valid.is_(True),
+                Claim.status.is_not(None),
+            )
+            .group_by(first)
+        )
+        with Session(self.engine) as session:
+            return Counter({str(label): int(count) for label, count in session.execute(query)})
+
+    def rewritten_claims(self, repo_id: int | None) -> int:
+        """How many claims have been rewritten at least once."""
+        with Session(self.engine) as session:
+            return int(
+                session.scalar(
+                    select(func.count())
+                    .select_from(Claim)
+                    .join(Page, Claim.page_id == Page.id)
+                    .where(
+                        Page.repo_id == _require(repo_id),
+                        func.jsonb_array_length(Claim.rewrites) > 0,
+                    )
+                )
+                or 0
+            )
 
     def save_verdicts(
         self,

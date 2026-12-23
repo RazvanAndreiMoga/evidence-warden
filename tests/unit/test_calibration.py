@@ -10,9 +10,10 @@ from rich.console import Console
 
 from evidence_warden.agents.context import RepoView
 from evidence_warden.agents.schemas import AlteredClaim, Citation
-from evidence_warden.agents.verifier import VerifyClaim
+from evidence_warden.agents.verifier import Verdict, VerifyClaim
 from evidence_warden.calibration.dataset import (
     CalibrationError,
+    HumanLabel,
     Item,
     RepoSource,
     append_label,
@@ -22,6 +23,16 @@ from evidence_warden.calibration.dataset import (
     write_items,
 )
 from evidence_warden.calibration.labeller import Labeller
+from evidence_warden.calibration.sets import (
+    LabelledSource,
+    build_miscited,
+    build_natural,
+    claim_key,
+    natural_markdown,
+    natural_result,
+    shares,
+    used_keys,
+)
 from evidence_warden.guard.citations import check_claim
 from support.demo_repo import COMMIT, TEXTS, demo_view
 
@@ -147,7 +158,7 @@ def test_saved_verifier_labels_round_trip_and_bad_lines_are_errors(tmp_path: Pat
         "cal-1": Verdict("cal-1", "confirmed", "lines 1-2 show it"),
     }
     path = tmp_path / "verifier-medium.jsonl"
-    write_verdicts(path, run)
+    write_verdicts(path, run.verdicts)
     assert read_verdicts(path) == run.verdicts
     path.write_text('{"item": "cal-1", "label": "maybe", "reason": "r"}\n', encoding="utf-8")
     with pytest.raises(CalibrationError, match="unknown label 'maybe'"):
@@ -271,3 +282,116 @@ def test_the_gap_mark_falls_back_to_dots_on_a_code_page_terminal(tmp_path: Path)
     shown = raw.getvalue().decode("cp1252")
     assert "  ..." in shown
     assert "⋮" not in shown
+
+
+# -- m5-evals E3: the natural and the miscited set ------------------------------------------------
+
+
+def labelled(prefix: str, view: RepoView) -> LabelledSource:
+    """Eight claims per label, about two files."""
+    out = []
+    for label in ("confirmed", "plausible", "contradicted"):
+        for n in range(8):
+            text, cite = (
+                (f"`load` runs `Loader.run` ({prefix} {label} {n}).", (CORE, 20, 22))
+                if n % 2
+                else (
+                    f"`split` splits the line ({prefix} {label} {n}).",
+                    ("src/demo/parse.py", 5, 6),
+                )
+            )
+            claim = VerifyClaim(
+                f"{label}{n}", text, (Citation(path=cite[0], start=cite[1], end=cite[2]),), "core"
+            )
+            out.append((claim, Verdict(claim.key, label, f"because {label}")))
+    return LabelledSource(view, out)
+
+
+LABELLED = [labelled("d", DEMO), labelled("o", OTHER)]
+COUNTS = {"contradicted": 5, "plausible": 2, "confirmed": 4}
+
+
+def test_shares_differ_by_at_most_one() -> None:
+    assert shares(20, 3) == [7, 7, 6]
+    assert shares(15, 3) == [5, 5, 5]
+
+
+def test_the_natural_set_draws_per_label_and_keeps_the_labels_apart() -> None:
+    items, verdicts = build_natural(LABELLED, [], counts=COUNTS)
+    assert [i.id for i in items] == [f"nat-{n:03d}" for n in range(1, 12)]
+    assert sorted(verdicts) == [i.id for i in items]
+    drawn: list[str] = [verdicts[i.id].label for i in items]
+    assert {label: drawn.count(label) for label in COUNTS} == COUNTS
+    contradicted = [i.repo for i in items if verdicts[i.id].label == "contradicted"]
+    assert sorted(contradicted).count("acme/demo") == 3
+    # Nothing in the set file gives the verifier's label away.
+    for item in items:
+        saved = {k: v for k, v in item.as_json().items() if k != "text"}
+        assert not any(label in json.dumps(saved) for label in COUNTS)
+        assert item.origin == "page"
+    assert build_natural(LABELLED, [], counts=COUNTS) == (items, verdicts)
+
+
+def test_the_natural_set_never_reuses_a_claim_of_the_first_set() -> None:
+    claim = LABELLED[0].claims[-1][0]
+    altered = Item(
+        "cal-001", "acme/demo", COMMIT, "core", "altered", "changed", claim.citations, claim.text
+    )
+    pages = [
+        Item("cal-002", "acme/demo", COMMIT, "core", "page", c.text, c.citations)
+        for c, v in LABELLED[0].claims
+        if v.label == "contradicted" and c is not claim
+    ][:4]
+    used = [altered, *pages]
+    items, _ = build_natural(LABELLED, used, counts={"contradicted": 6})
+    taken = used_keys(used)
+    mine = [i for i in items if i.repo == "acme/demo"]
+    assert len(mine) == 3
+    assert not taken & {claim_key(i.repo, i.text, i.citations) for i in mine}
+    with pytest.raises(CalibrationError, match="acme/demo has 3 unused contradicted claims"):
+        build_natural(LABELLED, used, counts={"contradicted": 8})
+
+
+def test_miscited_claims_cite_other_files_that_lack_their_names() -> None:
+    items = build_miscited(LABELLED, [], per_repo=3)
+    assert len(items) == 6
+    assert {i.origin for i in items} == {"miscited"}
+    sources = {claim.text: claim.citations for s in LABELLED for claim, _ in s.claims}
+    for item in items:
+        own = {c.path for c in sources[item.text]}
+        assert own.isdisjoint(c.path for c in item.citations)
+        result = check_claim(item.text, item.citations, DEMO.files, DEMO.enclosing_names)
+        assert [e.check for e in result.errors if e.check != "grounding"] == []
+        assert not result.valid
+        assert "confirmed" in item.text
+
+
+def test_too_few_claims_to_miscite_is_an_error() -> None:
+    with pytest.raises(CalibrationError, match="acme/demo: only 8 of 9"):
+        build_miscited(LABELLED, [], per_repo=9)
+
+
+def test_the_natural_report_weights_each_label_by_its_share_of_the_pages() -> None:
+    verdicts = {
+        **{f"n{i}": Verdict(f"n{i}", "contradicted", "") for i in range(4)},
+        **{f"c{i}": Verdict(f"c{i}", "confirmed", "") for i in range(2)},
+    }
+    labels = {
+        key: HumanLabel(key, label, "", "2026-12-23T00:00:00+00:00")
+        for key, label in {
+            "n0": "contradicted",
+            "n1": "contradicted",
+            "n2": "contradicted",
+            "n3": "plausible",
+            "c0": "confirmed",
+            "c1": "confirmed",
+        }.items()
+    }
+    result = natural_result(verdicts, labels, {"contradicted": 10, "confirmed": 90})
+    assert result.precision("contradicted") == (3, 4)
+    assert result.accepted() == (1, 4)
+    assert result.false_rate() == pytest.approx(0.075)  # 10 x 3/4 of 100
+    text = natural_markdown(result, 45)
+    assert "Labelled by the owner: 6 of 45." in text
+    assert "| contradicted | 10 | 4 | 0 | 1 | 0 | 3 |" in text
+    assert "7.5%" in text

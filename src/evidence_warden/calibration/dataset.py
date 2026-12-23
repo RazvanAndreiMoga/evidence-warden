@@ -25,7 +25,7 @@ PER_REPO = 40
 ALTERED = 10
 MAX_ALTER_FAILURES = 5
 
-Origin = Literal["page", "altered"]
+Origin = Literal["page", "altered", "miscited"]
 
 
 class CalibrationError(RuntimeError):
@@ -42,9 +42,9 @@ class Item:
     text: str
     citations: tuple[Citation, ...]
     source_text: str = ""
-    """Altered items: the true claim it was made from. Never shown to the labeller."""
+    """Altered and miscited items: the true claim it was made from. Never shown to the labeller."""
     change: str = ""
-    """Altered items: what was made false. Never shown to the labeller."""
+    """Altered and miscited items: what was made false. Never shown to the labeller."""
 
     def as_json(self) -> dict[str, object]:
         data = asdict(self)

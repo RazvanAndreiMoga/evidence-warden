@@ -1,0 +1,45 @@
+{"item": "nat-001", "label": "plausible", "reason": "Lines 186–195 declare the inputs and describe the headers-and-stream result but do not implement the encoding."}
+{"item": "nat-002", "label": "plausible", "reason": "Lines 113–118 show the dataclass and all four stated fields, but not where `FieldInfo` is imported from."}
+{"item": "nat-003", "label": "contradicted", "reason": "Routing lines 478–495 apply the JSON and raw-byte branches only to nonempty bodies, so an empty body stays `Undefined` instead of being kept as raw bytes."}
+{"item": "nat-004", "label": "plausible", "reason": "Lines 188, 594 and 1307 establish the inheritance but do not show the configuration or request-building logic."}
+{"item": "nat-005", "label": "confirmed", "reason": "Lines 202, 208, and 216 declare ProxyError, UnsupportedProtocol, and ProtocolError as subclasses of TransportError."}
+{"item": "nat-006", "label": "confirmed", "reason": "Lines 106–113 declare both __aiter__ and aclose as async methods on AsyncByteStream."}
+{"item": "nat-007", "label": "confirmed", "reason": "Lines 228–229 explicitly explain that execvpe returns control immediately on Windows rather than waiting for the command to finish."}
+{"item": "nat-008", "label": "contradicted", "reason": "Lines 369–375 also skip frames whose filenames do not exist, so the first frame outside the module is not necessarily selected."}
+{"item": "nat-009", "label": "plausible", "reason": "Lines 423–430 show the raw header return and the conditional raise, but the cited lines do not specify the exception's status code."}
+{"item": "nat-010", "label": "contradicted", "reason": "Lines 36–39 use `isinstance`, which can accept a subclass rather than requiring the exact same class."}
+{"item": "nat-011", "label": "contradicted", "reason": "Line 197 requires data to be non-None as well as not a Mapping before the warning and encoding on lines 205–207."}
+{"item": "nat-012", "label": "confirmed", "reason": "Lines 45–58 declare and store the path, optional stream, and all four options."}
+{"item": "nat-013", "label": "contradicted", "reason": "The string-`verify` branch returns at lines 52–54 before the certificate warning and loading at lines 58–67."}
+{"item": "nat-014", "label": "contradicted", "reason": "The lifespan-cache branch at lines 780–794 can continue the loop before the recursive call at line 816, so not every sub-dependant is solved recursively."}
+{"item": "nat-015", "label": "contradicted", "reason": "Lines 148–156 raise ValueError only if both values are non-None, not merely if both fields are explicitly set."}
+{"item": "nat-016", "label": "contradicted", "reason": "Lines 458–460 convert keys with `str(k)` and use `primitive_value_to_str` only for values."}
+{"item": "nat-017", "label": "plausible", "reason": "Lines 228–235 document fixed-size chunking and store the chunk size, but do not show how chunks are returned."}
+{"item": "nat-018", "label": "confirmed", "reason": "Line 394 sets the default to `\"utf-8\"`, and line 406 identifies it as the encoding used to read the file."}
+{"item": "nat-019", "label": "contradicted", "reason": "Lines 440–443 test whether either value is truthy, so explicitly supplied empty params do not trigger a merge when the client params are also empty."}
+{"item": "nat-020", "label": "confirmed", "reason": "Lines 309–324 document the already-streamed condition and include both generator request content and repeated response streaming in the message."}
+{"item": "nat-021", "label": "confirmed", "reason": "Lines 1324–1326 assign to `self.app` the result of wrapping `request_response(self.get_route_handler())` with the `max_body_size` limit."}
+{"item": "nat-022", "label": "contradicted", "reason": "Lines 216–222 print those details only when verbose is true, not whenever the two events occur."}
+{"item": "nat-023", "label": "confirmed", "reason": "Lines 517–534 configure the password flow with all three fields, and lines 536–544 return the parsed parameter for a case-insensitive `bearer` scheme."}
+{"item": "nat-024", "label": "plausible", "reason": "Lines 60–73 show the open and fallback branches, but not how _is_file_or_fifo classifies paths."}
+{"item": "nat-025", "label": "contradicted", "reason": "Lines 305–311 give earlier values priority when `override` is true and give `os.environ` priority when it is false."}
+{"item": "nat-026", "label": "contradicted", "reason": "Lines 234–236 and 244–246 exit with status 1, but the stderr message is \"Command not found: {command[0]}\", not exactly \"Command not found\"."}
+{"item": "nat-027", "label": "contradicted", "reason": "Lines 798–805 require a truthy overrides mapping and keep the original callable if it has no matching override."}
+{"item": "nat-028", "label": "contradicted", "reason": "Lines 3208–3224 merge responses and extend the lists, but resolve the response class and unique-ID function through `get_value_or_default` rather than merging them."}
+{"item": "nat-029", "label": "contradicted", "reason": "Lines 105–108 call `shlex.quote` only for values that are not `None`, so not every value is quoted."}
+{"item": "nat-030", "label": "confirmed", "reason": "Lines 267–278 first call `inspect.signature` with `eval_str=True` and, on `NameError`, retry without that flag, using `Format.FORWARDREF` on Python 3.14 or later."}
+{"item": "nat-031", "label": "contradicted", "reason": "Lines 516–519 can raise a body-limit error instead of the HTTP 400 defined on lines 520–523."}
+{"item": "nat-032", "label": "confirmed", "reason": "Lines 35–36 implement `__str__` by returning `str(self.value)`."}
+{"item": "nat-033", "label": "confirmed", "reason": "Lines 144, 322, and 412 assign `ParamTypes.path`, `ParamTypes.header`, and `ParamTypes.cookie` to the respective classes’ `in_` attributes."}
+{"item": "nat-034", "label": "contradicted", "reason": "Line 1292 validates and stores `form_limits`, but the call on lines 1293–1323 does not pass it to `_populate_api_route_state`."}
+{"item": "nat-035", "label": "confirmed", "reason": "Lines 51–56 return an empty dictionary as soon as a `*` entry is found, discarding any proxy mounts."}
+{"item": "nat-036", "label": "plausible", "reason": "Lines 184–211 define the module-scoped client fixture and both helpers with a benchmark argument, but do not show the tests using them."}
+{"item": "nat-037", "label": "contradicted", "reason": "Lines 429–433 explicitly allow an empty path with an authority and reject only nonempty paths that lack a leading slash."}
+{"item": "nat-038", "label": "plausible", "reason": "Lines 157–169 set the local `value` to `None` when there is no `=`, but do not show it being passed to the returned `Binding`."}
+{"item": "nat-039", "label": "plausible", "reason": "Lines 46–52 declare the choices and default, but do not show the parsing behavior described in the help text."}
+{"item": "nat-040", "label": "confirmed", "reason": "Line 5 imports `parse_stream`, and the test at line 720 uses the parameters declared in lines 8–9 to compare its output with `expected` in lines 721–723."}
+{"item": "nat-041", "label": "plausible", "reason": "Lines 70–71, 115–116, and 224–234 identify the field classes and multipart stream, but do not show the stream being built from those classes."}
+{"item": "nat-042", "label": "contradicted", "reason": "Lines 372–378 return `[\"\"]` when the text buffer is empty but `trailing_cr` is true."}
+{"item": "nat-043", "label": "contradicted", "reason": "Lines 65–72 show that a supplied stream bypasses the missing-file log even when verbose is set."}
+{"item": "nat-044", "label": "confirmed", "reason": "Lines 837–860 dispatch generators to `_solve_generator`, await coroutine calls directly, and send the remaining callables to `run_in_threadpool`."}
+{"item": "nat-045", "label": "confirmed", "reason": "Lines 382–385 raise `IOError` when the flag is true and otherwise return an empty string."}
