@@ -1,7 +1,7 @@
 # Spec: M2 Write
 
 - **Milestone:** M2
-- **Status:** in progress
+- **Status:** implemented
 - **Decisions:** [ADR-0001](../adr/0001-stack.md) (models, effort, no sampling parameters), [ADR-0002](../adr/0002-hosting-and-db.md)
 - **Builds on:** [M1 Index](m1-index.md)
 

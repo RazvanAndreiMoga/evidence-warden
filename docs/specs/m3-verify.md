@@ -1,7 +1,7 @@
 # Spec: M3 Verify
 
 - **Milestone:** M3
-- **Status:** in progress
+- **Status:** implemented
 - **Decisions:** [ADR-0001](../adr/0001-stack.md) (the verifier is not Claude; effort is tuned; no sampling parameters; kappa below 0.6 moves the verifier to GPT-6.3 Astra)
 - **Builds on:** [M2 Write](m2-write.md)
 

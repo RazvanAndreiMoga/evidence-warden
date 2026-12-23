@@ -1,7 +1,7 @@
 # Spec: M4 Ask + MCP
 
 - **Milestone:** M4
-- **Status:** in progress
+- **Status:** implemented
 - **Decisions:** [ADR-0001](../adr/0001-stack.md) (`asker` is Claude Sonnet 5.5 and may fall back to `cheap`; no sampling parameters; effort is tuned), [ADR-0002](../adr/0002-hosting-and-db.md) (Ask is a `GET` endpoint with server-sent events; the spending cap is the app's job, in M7)
 - **Builds on:** [M1 Index](m1-index.md), [M2 Write](m2-write.md), [M3 Verify](m3-verify.md)
 
@@ -172,6 +172,7 @@ Questions about an indexed repository get short answers that cite the lines of c
 ## Edge cases
 
 - **Repository not indexed:** a clear error before any model call (CLI exit 1; API 404; MCP tool error).
+- **The database is not at the migration this code needs:** every command stops before any model call and says to run `make migrate`, or to update the code when the database is newer.
 - **Question empty or over 500 characters:** an error before any model call.
 - **The model keeps calling tools:** the eighth call is sent with `tool_choice: "none"` and must answer.
 - **More than 20 tool calls:** the extra calls get an `error:` result without running.
@@ -201,8 +202,8 @@ Questions about an indexed repository get short answers that cite the lines of c
 | A5 | MCP server through the SDK's in-memory client: the eight tools listed, all read-only; results equal the shared tools' text; unknown repository is a tool error; no `ask` tool | `tests/unit/test_mcp_server.py` |
 | A6 | API with a fake agent: health; `/api/ask` streams `step`, `token`, `answer` in order; 422 for an empty or long question; 404 for an unknown repository before any model call; `/mcp` lists the tools | `tests/unit/test_api.py` |
 | A7 | Golden set: valid shape, unique ids, 15–20 per repository and ≥ 50 in all, commits equal the pins in `evals/repos.toml`, answerable items have files and evidence inside those files, unanswerable ones have neither, sources are issues or discussions of that repository | `tests/unit/test_golden.py` |
-| A8 | Against the Compose Postgres: migration 0004 matches the models; the database stores for claims and pages; `ask` with a fake model stores the ask and one run per call; `costs` counts the asks; `golden check` reports an item whose file is not indexed | `tests/integration/test_ask_db.py` |
-| A9 | `warden ask`, `mcp`, `serve` and `golden check` help; `ask` on a repository that is not indexed fails before any model call; a long question is refused; `golden check` reports a missing golden file | `tests/unit/test_cli.py` |
+| A8 | Against the Compose Postgres: migration 0004 matches the models; the database stores for claims and pages; `ask` with a fake model stores the ask and one run per call; `costs` counts the asks; `golden check` reports an item whose file is not indexed; `require_schema` refuses a database that is behind or ahead of the code | `tests/integration/test_ask_db.py`, `tests/integration/test_index.py` |
+| A9 | `warden ask`, `mcp`, `serve` and `golden check` help; `ask` on a repository that is not indexed fails before any model call; a long question is refused; `golden check` reports a missing golden file; an outdated database stops every command with a hint, not a traceback | `tests/unit/test_cli.py` |
 | A10 | **Probe** (manual, live, $0.004, done 23 December): streamed tool calls, thinking blocks, usage and cost through the proxy on `cheap` and `asker`; the answering model is in `x-litellm-model-name` | manual |
 | A11 | **Ask done-when** (manual, live, about $0.50–1): `warden ask` on two answerable golden questions and one unanswerable question per repository, with `asker` at `medium`; statuses, citations, cost, seconds and time to first token in this spec | manual |
 | A12 | **MCP done-when** (manual): the tools used from Claude Code (and/or Cursor) on an indexed repository | manual |
@@ -210,9 +211,9 @@ Questions about an indexed repository get short answers that cite the lines of c
 
 ## Result
 
-Status on 23 December: everything but the live Ask check (A11) is done.
+Status on 23 December: done. A1–A13 pass.
 
-- **Tests:** A1–A9 pass. `make check` runs 536 unit tests; `make test-integration` runs 32, including `tests/integration/test_ask_db.py`.
+- **Tests:** A1–A9 pass. `make check` runs 548 unit tests; `make test-integration` runs 33, including `tests/integration/test_ask_db.py`.
 - **A10 (probe):** done, $0.004; see scope 5 and the journal.
 - **A13 (golden set):** saved and checked. `warden golden check` passes against the index.
 
@@ -226,5 +227,23 @@ Status on 23 December: everything but the live Ask check (A11) is done.
   Several threads describe behaviour that changed before the pinned releases: `KEY= # comment` and `dotenv run --no-override` in python-dotenv 1.2.4, and HTTPBearer's 401 in fastapi. Those reference answers follow the code, and `note` says so.
 - **Development runs on `cheap`:** two python-dotenv questions answered with 5 and 7 kept citations, in 2 steps, for $0.0011 and $0.0019. Both answers were `partial`: one uncited summary sentence each. The prompt now asks for citations on summaries and closing remarks too.
 - **MCP over stdio:** a real client (the SDK's, from a script) listed the eight tools and called `list_repos`, `read_lines`, `search_code` and `get_claims` on the indexed repositories. A `../../etc/passwd` path came back as a tool error. The server starts in 5.3 s; the first `search_code` takes about 12 s more, because LiteLLM loads then.
-- **A11 (live Ask on `asker`):** not run yet. All nine calls (two answerable and one unanswerable golden question per repository) were refused with HTTP 400 because the Anthropic credit balance was too low, and so was the fallback to `cheap`. Nothing was spent. It runs again after a top-up, with the same nine questions.
+- **A11 (live Ask on `asker`):** done on 23 December, two answerable questions and one unanswerable question per repository, at `medium`, $0.15 in all.
+
+  | Question | Status | Citations kept | Uncited blocks | Steps | Cost | Seconds | First token (s) |
+  |---|---|---|---|---|---|---|---|
+  | dotenv-03 | partial | 6 | 2 | 3 | $0.0170 | 19.8 | 19.4 |
+  | dotenv-11 | partial | 8 | 2 | 2 | $0.0120 | 17.4 | 15.8 |
+  | dotenv-18 (not answerable) | refused | 3 | 0 | 2 | $0.0135 | 15.9 | 15.4 |
+  | httpx-01 | partial | 7 | 1 | 2 | $0.0217 | 16.5 | 16.2 |
+  | httpx-11 | grounded | 10 | 0 | 2 | $0.0124 | 16.9 | 16.2 |
+  | httpx-18 (not answerable) | refused | 0 | 0 | 2 | $0.0124 | 15.7 | 15.4 |
+  | fastapi-01 | partial | 5 | 1 | 2 | $0.0187 | 16.6 | 16.3 |
+  | fastapi-02 | grounded | 2 | 0 | 2 | $0.0168 | 14.2 | 13.7 |
+  | fastapi-16 (not answerable) | refused | 4 | 0 | 3 | $0.0220 | 20.3 | 19.9 |
+
+  - **Answers:** read by hand against the reference answers, the six answerable ones agree with them, and the three unanswerable ones are refused. No citation was dropped, and Sonnet 5.5 answered every call, with no fallback. M5 scores the whole set.
+  - **`partial`** comes from the opening summary each time, and in the two python-dotenv answers also from one inference about the code. The prompt asks for citations there; M5 tunes it with the judge.
+  - **On `asker`, the answer arrives in one burst.** The first token comes 0.3–1.6 s before the end. In a chunk log of two more questions, about 1,200 and 1,700 characters arrived in 0.2 and 0.3 s. The same code streams `cheap` over about 2 s, and `asker` too when the request has no tools. The likely cause: Sonnet 5.5 returns longer text written before a tool call as a progress note instead of answer text, so the API can't release text until it knows that no tool call follows. Until then the user sees only the `step` events. M7 has to plan for a wait of about 15–20 s.
+  - **First attempt:** `dotenv-03` was answered for $0.02 but couldn't be saved, because the development database lacked migration 0004; the other eight were refused because the Anthropic balance was empty. `require_schema` now compares the database's migration with the code's before any model call.
+- **HTTP API, live on `cheap`:** `warden serve` answered a question on httpx with `step`, 52 `token` events and `answer`, and saved it with source `api` ($0.0012). An unknown repository returned 404 and an empty question 422. `/mcp` listed the tools.
 - **A12 (MCP from Claude Code):** done. Claude Code started the server from `.mcp.json` and listed the eight tools. From a Claude Code session, `list_repos` listed the three repositories, `search_code` ranked httpx's `Client._send_handling_redirects` among its top hits for a question about request hooks, `callers` listed the 16 callers of python-dotenv's `find_dotenv`, and `get_claims` returned confirmed claims about `load_dotenv`. A `read_lines` of `../.env` returned a tool error. Every result arrived fenced as untrusted data. Cursor wasn't tried; the README shows its setup.
