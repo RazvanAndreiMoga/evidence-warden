@@ -1,11 +1,8 @@
 """The `warden` command line. Commands arrive milestone by milestone."""
 
-import io
 import json
-import sys
 import uuid
 from collections import Counter
-from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -19,7 +16,6 @@ from sqlalchemy.orm import Session
 
 from evidence_warden import llm
 from evidence_warden.agents.ask import (
-    DEFAULT_EFFORT,
     AnswerEvent,
     Asker,
     AskError,
@@ -31,6 +27,7 @@ from evidence_warden.agents.ask import (
 )
 from evidence_warden.agents.context import RepoView, SearchFn, SearchHit, load_repo_view
 from evidence_warden.agents.pipeline import WriteReport, write_repository
+from evidence_warden.agents.rewriter import MAX_ROUNDS, RewriteReport, rewrite_repository
 from evidence_warden.agents.schemas import AlteredClaim
 from evidence_warden.agents.store import DbAskStore, DbVerifyStore, DbWriteStore, record_run
 from evidence_warden.agents.structured import ModelChoice, RunRecord
@@ -49,7 +46,6 @@ from evidence_warden.calibration.dataset import (
     PER_REPO,
     SET_PATH,
     CalibrationError,
-    Item,
     RepoSource,
     build_set,
     read_items,
@@ -84,6 +80,8 @@ from evidence_warden.calibration.sets import (
     natural_markdown,
     natural_result,
 )
+from evidence_warden.cli_common import ASK_EFFORT, Effort, load_views, printable_stdout
+from evidence_warden.cli_evals import judge_app
 from evidence_warden.config import Settings, get_settings
 from evidence_warden.db.models import Page, Repo
 from evidence_warden.db.session import SchemaMissingError, get_engine, require_schema, upgrade
@@ -247,12 +245,6 @@ class WriterAlias(StrEnum):
     WRITER = "writer"
     CHEAP = "cheap"
     OPEN = "open"
-
-
-class Effort(StrEnum):
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
 
 
 def _search_fn(engine: Engine, repo: str, embedder: CachedEmbedder) -> SearchFn:
@@ -454,24 +446,98 @@ def _print_verify_report(report: VerifyReport, choice: ModelChoice, usd_per_eur:
     )
 
 
+class RewriterAlias(StrEnum):
+    WRITER = "writer"
+    CHEAP = "cheap"
+
+
+@app.command()
+def rewrite(
+    repo: Annotated[str, typer.Argument(help="owner/name, or name if unique (must be verified)")],
+    alias: Annotated[
+        RewriterAlias, typer.Option("--alias", help="Model alias that corrects the sentences")
+    ] = RewriterAlias.WRITER,
+    effort: Annotated[
+        Effort, typer.Option("--effort", help="Reasoning effort of the writer")
+    ] = Effort.HIGH,
+    verifier: Annotated[
+        VerifierAlias, typer.Option("--verifier", help="Model alias that checks the new sentences")
+    ] = VerifierAlias.VERIFIER,
+    rounds: Annotated[
+        int,
+        typer.Option("--rounds", min=1, max=MAX_ROUNDS, help="Rewrites per claim, over all runs"),
+    ] = MAX_ROUNDS,
+    concurrency: Annotated[
+        int, typer.Option("--concurrency", min=1, max=8, help="Batches sent at the same time")
+    ] = 4,
+) -> None:
+    """Correct the sentences `warden verify` found false, and check them again (spec: m5-evals)."""
+    settings = get_settings()
+    engine = get_engine(settings)
+    try:
+        require_schema(engine)
+        view = load_repo_view(engine, repo)
+    except (SearchError, SchemaMissingError) as exc:
+        typer.echo(f"rewrite failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    if verifier is VerifierAlias.CHEAP:
+        typer.echo(FAMILY_WARNING, err=True)
+    store = DbVerifyStore(engine)
+    try:
+        labels = store.current_labels(view.repo_id)
+        if labels and not labels["contradicted"] and not labels["unverified"]:
+            typer.echo(f"{view.name}: no contradicted claims, nothing to rewrite")
+            return
+        report = rewrite_repository(
+            view,
+            writer=ModelChoice(
+                alias.value, llm.alias_model(alias.value, settings=settings), effort.value
+            ),
+            verifier=ModelChoice(
+                verifier.value, llm.alias_model(verifier.value, settings=settings), "medium"
+            ),
+            store=store,
+            rounds=rounds,
+            concurrency=concurrency,
+        )
+    except Exception as exc:  # could not start; any runs made are already recorded
+        typer.echo(f"rewrite failed: {type(exc).__name__}: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    _print_rewrite_report(report, settings.usd_per_eur)
+    if report.errors or report.after["unverified"]:
+        raise typer.Exit(code=1)
+
+
+def _print_rewrite_report(report: RewriteReport, usd_per_eur: float) -> None:
+    typer.echo(f"rewrite {report.rewrite_id} for {report.repo} @ {report.commit[:12]}")
+    for number, r in enumerate(report.rounds, 1):
+        labels = ", ".join(f"{count} {name}" for name, count in sorted(r.labels.items()))
+        typer.echo(
+            f"  round {number}: {r.sent} sent, {r.fixed} fixed ({labels or 'no new labels'}), "
+            f"{r.dropped} dropped, {r.rejected} failed the checks, {r.missing} without an answer, "
+            f"{r.unverified} unverified"
+        )
+    total = sum(report.after.values())
+    for name, counts in (
+        ("first check", report.first),
+        ("before this run", report.before),
+        ("now", report.after),
+    ):
+        false = counts["contradicted"]
+        typer.echo(f"  contradicted, {name}: {false} of {total} ({false / total:.1%})")
+    for error in report.errors[:5]:
+        typer.echo(f"  failed: {error}")
+    typer.echo(
+        f"  {len(report.records)} calls, ${report.cost_usd:.4f} "
+        f"(EUR {to_eur(report.cost_usd, usd_per_eur):.4f})"
+    )
+
+
 calibration_app = typer.Typer(
     help="Calibrate the verifier against the owner's labels (spec: docs/specs/m3-verify.md).",
     no_args_is_help=True,
 )
 app.add_typer(calibration_app, name="calibration")
-
-
-def _views_for(engine: Engine, items: Sequence[Item]) -> dict[str, RepoView]:
-    views: dict[str, RepoView] = {}
-    for item in items:
-        if item.repo not in views:
-            views[item.repo] = load_repo_view(engine, item.repo)
-        if views[item.repo].commit != item.commit:
-            raise CalibrationError(
-                f"{item.id} is from {item.repo} @ {item.commit[:12]}, but the index has "
-                f"{views[item.repo].commit[:12]}"
-            )
-    return views
 
 
 def _repos_with_pages(engine: Engine) -> list[str]:
@@ -610,14 +676,11 @@ def calibration_label(
     try:
         require_schema(engine)
         items = read_items(set_path)
-        views = _views_for(engine, items)
+        views = load_views(engine, ((i.repo, i.commit) for i in items))
     except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"label failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
-    if isinstance(sys.stdout, io.TextIOWrapper):
-        # Code and claims may hold characters a Windows code page cannot show: replace them
-        # rather than crash in the middle of a labelling session.
-        sys.stdout.reconfigure(errors="replace")
+    printable_stdout()
     labeller = Labeller(
         items,
         views,
@@ -660,7 +723,7 @@ def calibration_run(
         require_schema(engine)
         items = read_items(MISCITED_SET if miscited else SET_PATH)
         labels = read_labels(LABELS_PATH)
-        views = _views_for(engine, items)
+        views = load_views(engine, ((i.repo, i.commit) for i in items))
     except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"calibration failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
@@ -759,9 +822,6 @@ def _write_report(report: CalibrationReport, title: str, settings: Settings) -> 
         f"${run.cost_usd:.4f} (EUR {to_eur(run.cost_usd, settings.usd_per_eur):.4f})"
     )
     typer.echo(f"report: {REPORT_PATH}")
-
-
-ASK_EFFORT = Effort(DEFAULT_EFFORT)
 
 
 class AskAlias(StrEnum):
@@ -907,6 +967,7 @@ golden_app = typer.Typer(
     help="The golden questions (spec: docs/specs/m4-ask-mcp.md, scope 9).", no_args_is_help=True
 )
 app.add_typer(golden_app, name="golden")
+app.add_typer(judge_app, name="judge")
 
 
 @golden_app.command("check")
@@ -1006,7 +1067,10 @@ def costs(
             f"{j.efforts:<8} {j.calls:>5} {j.tokens_in:>9} {j.tokens_out:>8} "
             f"{j.cache_read_tokens:>9} {j.cache_write_tokens:>8} {j.cost_usd:>9.4f} {j.live:>5}"
         )
-    typer.echo("  live: pages still published (write) or labels still shown (verify)")
+    typer.echo(
+        "  live: pages still published (write), claims changed (rewrite) or labels still shown "
+        "(verify)"
+    )
 
     def money(usd: float) -> str:
         return f"${usd:.4f} (EUR {to_eur(usd, rate):.4f})"
@@ -1015,5 +1079,6 @@ def costs(
         typer.echo(f"  asks: {report.asks} questions, {money(report.ask_usd)}")
     typer.echo(
         f"  published pages: {money(report.live_write_usd)}; "
+        f"rewrites: {money(report.live_rewrite_usd)}; "
         f"current labels: {money(report.live_verify_usd)}; all jobs: {money(report.total_usd)}"
     )

@@ -15,7 +15,7 @@ from rich.markup import escape
 
 from evidence_warden.agents.context import GAP, RepoView, merge_ranges
 from evidence_warden.agents.prompts import load_prompt
-from evidence_warden.agents.schemas import LABELS
+from evidence_warden.agents.schemas import LABELS, Citation
 from evidence_warden.agents.verifier import citation_ranges
 from evidence_warden.calibration.dataset import HumanLabel, Item, append_label, read_labels
 from evidence_warden.render import blob_url
@@ -35,6 +35,33 @@ def gap_mark(console: Console) -> str:
     except (UnicodeEncodeError, LookupError):
         return "..."
     return GAP
+
+
+def show_citation(out: Console, view: RepoView, cite: Citation, title: str = "") -> None:
+    """The cited lines, marked, in the code the verifier (or the judge) sees around them."""
+    gap = gap_mark(out)
+    lines = view.files.get(cite.path, [])
+    url = blob_url(view.url, view.commit, cite.path, cite.start, cite.end)
+    where = f"line {cite.start}" if cite.start == cite.end else f"lines {cite.start}-{cite.end}"
+    out.print()
+    out.print(
+        f"{escape(title)}{': ' if title else ''}[cyan]{escape(cite.path)}[/cyan] {where}  "
+        f"{escape(url)}"
+    )
+    width = len(str(len(lines)))
+    cursor = 1
+    for start, end in merge_ranges(citation_ranges(view, cite)):
+        if start > cursor:
+            out.print(f"  {gap}")
+        for number in range(start, end + 1):
+            text = escape(lines[number - 1].rstrip())
+            if cite.start <= number <= cite.end:
+                out.print(f"[bold]> {number:>{width}}| {text}[/bold]")
+            else:
+                out.print(f"[dim]  {number:>{width}}| {text}[/dim]")
+        cursor = end + 1
+    if cursor <= len(lines):
+        out.print(f"  {gap}")
 
 
 def label_definitions() -> str:
@@ -94,34 +121,10 @@ class Labeller:
         item = self.items[index]
         view = self.views[item.repo]
         out = self.console
-        gap = gap_mark(out)
         out.rule(f"[{index + 1}/{len(self.items)}] {escape(item.repo)}")
         out.print(f"[bold]{escape(item.text)}[/bold]")
         for cite in item.citations:
-            lines = view.files.get(cite.path, [])
-            url = blob_url(view.url, view.commit, cite.path, cite.start, cite.end)
-            where = (
-                f"line {cite.start}"
-                if cite.start == cite.end
-                else (f"lines {cite.start}-{cite.end}")
-            )
-            out.print()
-            out.print(f"[cyan]{escape(cite.path)}[/cyan] {where}  {escape(url)}")
-            ranges = merge_ranges(citation_ranges(view, cite))
-            width = len(str(len(lines)))
-            cursor = 1
-            for start, end in ranges:
-                if start > cursor:
-                    out.print(f"  {gap}")
-                for number in range(start, end + 1):
-                    text = escape(lines[number - 1].rstrip())
-                    if cite.start <= number <= cite.end:
-                        out.print(f"[bold]> {number:>{width}}| {text}[/bold]")
-                    else:
-                        out.print(f"[dim]  {number:>{width}}| {text}[/dim]")
-                cursor = end + 1
-            if cursor <= len(lines):
-                out.print(f"  {gap}")
+            show_citation(out, view, cite)
         out.print()
         if current is not None:
             note_text = f" ({escape(current.note)})" if current.note else ""

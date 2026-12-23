@@ -49,6 +49,8 @@ Each of the remaining parts is added to `pyproject.toml` in the milestone that f
 | `verifier` | `openrouter/openai/gpt-6.2-sol` | 2.00 / 10.00 | A different family from the writer, at the same price |
 | `asker` | `anthropic/claude-sonnet-5-5` | 2.00 / 10.00 | Planned as mid-price. In the current Claude line-up (Haiku 0.10 → Sonnet 2 → Opus 4 → Fable 8), Sonnet is the middle. To be revisited in M7 with measured cost per question. |
 | `judge` | `openrouter/qwen/qwen3.8-2.4t-a95b` | 2.00 / 6.00 | Used only in evals. Starts outside the Claude family; M5 picks the final judge by measurement (see below). |
+| `judge-alt` | `openrouter/openai/gpt-6.3-astra` | 8.00 / 40.00 | The second judge candidate, for the comparison in M5 only |
+| `judge-ref` | `anthropic/claude-opus-5-5` | 4.00 / 20.00 | Same family as `asker`: measured to show the family effect, never the judge |
 | `cheap` | `anthropic/claude-haiku-5-5` | 0.10 / 0.50 | Planned as small and cheap, for development and the CI gate |
 | `open` | `openrouter/qwen/qwen3.8-2.4t-a95b` | 2.00 / 6.00 | Planned as open-weight, Qwen class. This is the strongest Qwen whose weights are published (it has a Hugging Face ID). |
 | `embed` | `voyage/voyage-code-4`, 1024 dimensions | 0.12 / – | Code-specific; the first 200M tokens are free |
@@ -86,13 +88,13 @@ Rationale for the choices that weren't obvious:
 2. **Prices are pinned, not fetched.** Costs come from LiteLLM's price map.
    - **What the map covers:** it has cache-read and long-context prices. Flat per-token prices would overstate cost once the writer uses prompt caching.
    - **Pinned to the bundled copy:** by default, LiteLLM downloads the newest map when it is imported, so the same code could report different costs on different days. `LITELLM_LOCAL_MODEL_COST_MAP=True`, set both in the app and in the proxy container, keeps the copy bundled with 1.114.2.
-   - **Unknown models:** a model that copy doesn't know (today Qwen 3.8, for `open` and `judge`) gets explicit prices, cache reads included, in `infra/litellm/config.yaml`.
+   - **Unknown models:** a model that copy doesn't know (today Qwen 3.8, for `open` and `judge`, and GPT-6.3 Astra, for `judge-alt`) gets explicit prices, cache reads included, in `infra/litellm/config.yaml`.
    - **Checked by a test:** a unit test confirms that every alias produces a non-zero cost.
 
    The 2026-12-20 map agrees with the table above.
 3. **Fallbacks only where measurement doesn't depend on the model.**
    - `asker` falls back to `cheap` (a live-demo availability fallback).
-   - `writer`, `verifier`, `judge` and `open` have **no** fallbacks: a silent model switch would corrupt every number built on them.
+   - `writer`, `verifier`, `judge` (with its two comparison aliases) and `open` have **no** fallbacks: a silent model switch would corrupt every number built on them.
    - Every run records the model that actually answered (`runs.model`).
 4. **Reproducible open-weight runs.** OpenRouter may route one model to different hosts and quantizations. M6 pins the provider (`provider.order`, `allow_fallbacks: false`) for the comparison run and reports which host served it.
 5. **Effort is tuned, not defaulted.** Defaults differ between models (Sonnet 5.5: `high`; Haiku 5.5 and Opus 5.5: `medium`). M2 measures quality against cost for `writer` at two effort levels before the full runs. Result (21 December, spec m2-write C10): `high` cost the same as `medium` and was valid more often at draft, so `writer` runs at `high`, the default of `warden write`.
@@ -115,3 +117,4 @@ Rationale for the choices that weren't obvious:
 
 - **2026-12-20:** `judge` moved from `claude-fable-5-2` to `claude-opus-5-5`, for cost, before any eval ran.
 - **2026-12-20:** `judge` moved from `claude-opus-5-5` to `qwen3.8-2.4t-a95b`, before any eval ran: family bias matters more than size here (see rationale). M5 confirms the choice by measurement.
+- **2026-12-23:** added `judge-alt` and `judge-ref`, so that M5 can compare the judge candidates without editing the config between runs.

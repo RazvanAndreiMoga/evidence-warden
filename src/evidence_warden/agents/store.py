@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from evidence_warden.agents.ask import AskResult
 from evidence_warden.agents.planner import PageSpec
+from evidence_warden.agents.rewriter import Contradicted, Rewritten
 from evidence_warden.agents.schemas import LABELS, Citation, Label
 from evidence_warden.agents.structured import ModelChoice, RunRecord
 from evidence_warden.agents.verifier import Verdict, VerifyClaim
@@ -256,6 +257,79 @@ class DbVerifyStore:
                 )
                 or 0
             )
+
+    def current_labels(self, repo_id: int | None) -> Counter[str]:
+        """The published claims by label; those without one count as `unverified`."""
+        label = func.coalesce(Claim.status, "unverified")
+        query = (
+            select(label, func.count())
+            .join(Page, Claim.page_id == Page.id)
+            .where(Page.repo_id == _require(repo_id), Claim.citation_valid.is_(True))
+            .group_by(label)
+        )
+        with Session(self.engine) as session:
+            return Counter({str(name): int(count) for name, count in session.execute(query)})
+
+    def contradicted_claims(self, repo_id: int | None) -> list[Contradicted]:
+        """The published claims the verifier found false, with the versions already replaced."""
+        query = (
+            select(Claim, Page.slug)
+            .join(Page, Claim.page_id == Page.id)
+            .where(
+                Page.repo_id == _require(repo_id),
+                Claim.citation_valid.is_(True),
+                Claim.status == "contradicted",
+            )
+            .order_by(Page.position, Claim.position)
+        )
+        with Session(self.engine) as session:
+            return [
+                Contradicted(
+                    VerifyClaim(
+                        key=str(claim.id),
+                        text=claim.text,
+                        citations=tuple(Citation.model_validate(c) for c in claim.citations),
+                        page=slug,
+                    ),
+                    claim.reason or "",
+                    tuple(str(version["text"]) for version in claim.rewrites),
+                )
+                for claim, slug in session.execute(query)
+            ]
+
+    def save_rewrites(
+        self,
+        rewrite_id: str,
+        rewritten: Sequence[Rewritten],
+        verifier: ModelChoice,
+        prompt_version: str,
+    ) -> None:
+        """Replace each sentence and its label, and keep the replaced version in `rewrites`."""
+        now = datetime.now(UTC)
+        with Session(self.engine) as session, session.begin():
+            for entry in rewritten:
+                claim = session.get_one(Claim, int(entry.old.claim.key))
+                claim.rewrites = [
+                    *claim.rewrites,
+                    {
+                        "round": len(claim.rewrites),
+                        "text": claim.text,
+                        "status": claim.status,
+                        "reason": claim.reason,
+                        "verify_id": claim.verify_id,
+                        "rewrite_id": rewrite_id,
+                    },
+                ]
+                verdict = entry.verdict
+                claim.text = entry.text
+                claim.status = verdict.label if verdict else None
+                claim.reason = verdict.reason if verdict else None
+                claim.verifier_model = verifier.model if verdict else None
+                claim.verifier_alias = verifier.alias if verdict else None
+                claim.verifier_effort = verifier.effort if verdict else None
+                claim.verifier_prompt_version = prompt_version if verdict else None
+                claim.verify_id = rewrite_id if verdict else None
+                claim.verified_at = now if verdict else None
 
     def save_verdicts(
         self,

@@ -165,11 +165,13 @@ def make_batches(
     return batches
 
 
-def _one_line(text: str) -> str:
+def one_line(text: str) -> str:
+    """The text with every run of whitespace as one space."""
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _cite(cite: Citation) -> str:
+def show_cite(cite: Citation) -> str:
+    """`path:start-end`, as the prompts show a citation."""
     return (
         f"{cite.path}:{cite.start}"
         if cite.start == cite.end
@@ -184,8 +186,8 @@ def batch_task(batch: Batch) -> tuple[str, dict[str, str]]:
     for number, claim in enumerate(batch.claims, 1):
         local = f"c{number}"
         ids[local] = claim.key
-        cites = ", ".join(_cite(c) for c in claim.citations)
-        lines.append(f"- {local}: {_one_line(claim.text)}\n  cites: {cites}")
+        cites = ", ".join(show_cite(c) for c in claim.citations)
+        lines.append(f"- {local}: {one_line(claim.text)}\n  cites: {cites}")
     return "\n".join(lines), ids
 
 
@@ -199,7 +201,7 @@ def apply_labels(
         key = ids.get(item.id.strip())
         if key is None or key in verdicts:
             continue
-        reason = _one_line(item.reason)
+        reason = one_line(item.reason)
         if len(reason) > MAX_REASON_CHARS:
             reason = reason[: MAX_REASON_CHARS - 1].rstrip() + "…"
         verdicts[key] = Verdict(key, item.label, reason)

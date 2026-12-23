@@ -25,8 +25,8 @@ Measure every part of EvidenceWarden, publish the numbers, and stop a pull reque
 - **Output** (structured): for each claim, either a new sentence or its id in `dropped`, when the cited lines support no useful sentence. The citations can't change: the plan asks for a fix from the same lines.
 - **Checks:** a new sentence must pass M2's citation checks and differ from the old one. One that fails counts as not fixed in that round.
 - **Verify again:** the new sentences go to the `verifier` like any claim. It isn't told that they are rewrites.
-- **Rounds:** at most 2. A sentence contradicted again goes back once more with the new reason. After that it stays contradicted, so it isn't published.
-- **History:** each replaced version is kept in `claims.rewrites` as `{round, text, status, reason, verify_id}`. So the writer's first-draft error rate stays known after the fixes.
+- **Rounds:** at most 2 per claim, counted over all runs of the command, so running it again can't retry a claim until the verifier gives in. A sentence contradicted again goes back once more with the new reason, and a correction that failed the checks goes back with what was wrong. After that the claim stays contradicted, so it isn't published. A claim the writer dropped stays contradicted too, and isn't sent again in that run.
+- **History:** each replaced version is kept in `claims.rewrites` as `{round, text, status, reason, verify_id, rewrite_id}`. So the writer's first-draft error rate stays known after the fixes.
 - **The two rates:**
   - *contradicted at first check*: claims whose first label was `contradicted`, over all verified claims. This is the writer's own error rate.
   - *contradicted after rewriting*: claims still `contradicted`, over the same claims. The 2% target applies to it.
@@ -109,7 +109,7 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 
 ### Tables (migration `0005`)
 
-- **`claims.rewrites`** JSONB, default `[]`: `[{round, text, status, reason, verify_id}]`, oldest first.
+- **`claims.rewrites`** JSONB, default `[]`: `[{round, text, status, reason, verify_id, rewrite_id}]`, oldest first. `rewrite_id` is the run that replaced the version, so its cost can be attributed.
 - **`eval_results`:** `id`, `run_id` (indexed), `suite`, `repo` (null for all), `metric`, `value`, `ci_low`, `ci_high`, `n`, `created_at`.
 - **`runs`:** new kinds `rewrite` and `judge` (no schema change). `asks.source` may be `eval`.
 

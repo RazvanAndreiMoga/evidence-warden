@@ -221,8 +221,9 @@ class Claim(Base):
     rewrites: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=sql_text("'[]'::jsonb")
     )
-    """Earlier versions of the sentence, oldest first: [{round, text, status, reason, verify_id}]
-    (m5-evals, scope 1). The first one is the writer's own draft."""
+    """Earlier versions of the sentence, oldest first: [{round, text, status, reason, verify_id,
+    rewrite_id}] (m5-evals, scope 1). The first one is the writer's own draft; `rewrite_id` is
+    the `warden rewrite` invocation that replaced the version."""
 
 
 class Plan(Base):
