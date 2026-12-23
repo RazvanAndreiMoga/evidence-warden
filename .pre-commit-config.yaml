@@ -23,15 +23,16 @@ repos:
       - id: detect-secrets
         # `api_key: os.environ/...` lines name an environment variable, not a secret.
         args: ["--baseline", ".secrets.baseline", "--exclude-lines", "os\\.environ/"]
-        exclude: ^(uv\.lock|evals/datasets/.*\.jsonl|evals/gate/recorded\.json)$
+        exclude: ^(uv\.lock|evals/(datasets|reports/comparison)/.*\.jsonl|evals/gate/recorded\.json)$
       - id: detect-secrets
         name: Detect secrets (datasets)
         # JSON has no comments for an allowlist pragma, and every dataset line carries a
         # 40-character git commit id, which looks like a hex secret. The gate's recorded.json holds
-        # 12-character prompt versions. Only those two shapes are ignored.
+        # 12-character prompt versions, the pages of the model comparison both. Only those two
+        # shapes are ignored.
         args:
           ["--baseline", ".secrets.baseline", "--exclude-secrets", "^([0-9a-f]{12}|[0-9a-f]{40})$"]
-        files: ^(evals/datasets/.*\.jsonl|evals/gate/recorded\.json)$
+        files: ^(evals/(datasets|reports/comparison)/.*\.jsonl|evals/gate/recorded\.json)$
 
   - repo: local
     hooks:
