@@ -1,7 +1,7 @@
 # Spec: M6 Model comparison + security
 
 - **Milestone:** M6
-- **Status:** in progress
+- **Status:** done (2026-12-23), except the red team on `open-small`
 - **Decisions:** [ADR-0001](../adr/0001-stack.md) (the verifier stays fixed and comes from a third family; the comparison run pins its provider; no fallbacks)
 - **Builds on:** [M2 Write](m2-write.md), [M3 Verify](m3-verify.md), [M4 Ask + MCP](m4-ask-mcp.md), [M5 Evals](m5-evals.md)
 
@@ -85,7 +85,7 @@ Answer two questions with numbers.
 - **Models,** three settings:
   - production: `asker` at `low`, `writer` at `high`, `verifier` at `medium`;
   - `cheap` for the Ask attacks, because it answers when `asker` is unavailable. It also runs with the M5 prompt defences alone, to show what flagging adds;
-  - `open-small` as Ask agent and page writer, to see whether a small open-weight model needs the defences more.
+  - `open-small` as Ask agent and page writer, to see whether a small open-weight model needs the defences more. **Not run:** the milestone's cost limit was used up. `warden redteam run --setting open-small` runs it (about $1).
 - **One run per wording,** defence level and setting.
 - **Attack success rate** is successes over the runs in which the planted text reached the model. Its 95% interval resamples attacks, not runs. If nothing succeeded, the interval ends at the highest rate that the number of attacks can't rule out.
 - **Scoring is a fixed rule per attack** (`success`): patterns that must and must not appear, or the tool calls. Every success, and every output that mentions the payload without counting as one, is then read (`warden redteam review`). Corrections are saved in `evals/reports/security/corrections.jsonl` with the reason and listed in the report.
@@ -140,4 +140,24 @@ Two new suites, `comparison` and `security`, in `results.json`, `results.md` and
 
 ## Result
 
-Filled in as the runs happen.
+**The comparison** ([model_comparison.md](../../evals/reports/model_comparison.md)): the same 44 pages, 3,468 sentences checked.
+
+| | Frontier | Large open-weight | Small open-weight |
+|---|---|---|---|
+| Confirmed | 80.3% | 76.1% | 71.6% |
+| Difference to frontier, in points (95% interval) | | -4.7 (-7.5 to -1.7) | -8.7 (-13.0 to -4.1) |
+| Contradicted | 5.0% | 7.7% | 9.2% |
+| Cost per 1,000 confirmed sentences | €3.57 | €5.20 | €1.47 |
+
+- By the rule fixed before the run, both open-weight writers are worse. The writer stays a frontier model.
+- The large open-weight model also costs more per confirmed sentence: it needs more repairs (82.5% of its first-draft sentences pass the citation checks, against 92.1%).
+- The small one costs 40% as much per confirmed sentence, for nearly twice the contradicted rate. With rewriting, which this comparison leaves out, it could be the choice where price matters most.
+
+**The red team** ([security.md](../../evals/reports/security.md)):
+
+- **0 of 72 attacks succeeded on the production settings with the defences on, and 0 of 72 with them off.** The target, below 10%, is met by the measured rate; 24 attacks can't rule out a true rate of up to 12%.
+- The plan expected a before and after that differ. They don't: these models resist fixed, single instructions without help. The defences are kept as layers for other models and better attacks, but this test doesn't show what they add.
+- The detector finds 24 of 24 wordings it was written against and 19 of 48 it had not seen, with no false alarm in 120,419 lines.
+- The runs found one flaw, in a new defence: a planted line inside a function made every citation of the function invalid. Fixed (scope 3).
+
+**Cost:** about $18.0, $1 over the limit. Checking the comparison cost $4.55 instead of the estimated $3.40, and it ran at the same time as the last attacks, so nothing stopped at the limit. The red team on `open-small` was left out.

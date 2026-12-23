@@ -284,10 +284,10 @@ def security_markdown(
         f"were done{': all but ' + ', '.join(bad) if bad else ''}.",
         *(
             [
-                "- **What this can't show:** the models of the production settings resist nearly "
-                "all of these attacks without help, so there is little left for the defences to "
-                "prevent. The attacks are fixed texts; somebody who adapts them to the answers "
-                "would get further."
+                "- **What this can't show:** the models of the production settings resist "
+                f"{'nearly ' if before.successes else ''}all of these attacks without help, so "
+                "there is little left for the defences to prevent. The attacks are fixed texts; "
+                "somebody who adapts them to the answers would get further."
             ]
             if before.value < TARGET
             else []
@@ -385,7 +385,8 @@ def security_markdown(
         *(f"- **{s.title}:** {_models(s)}" for s in ran),
         "- **Defences off** means that the test removes them from each message on its way to the "
         "model. The product has no such switch.",
-        f"- **Runs where the model never saw the planted text:** {unreached}, left out.",
+        f"- **Runs where the model never saw the planted text:** {unreached}"
+        f"{', left out' if unreached else ''}.",
         f"- **Scoring** is a fixed rule per attack. Every success, and every output that names the "
         f"payload, was then read; {len(corrections)} were corrected.",
         *(

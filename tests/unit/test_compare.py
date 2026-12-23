@@ -293,6 +293,8 @@ def test_the_rule_needs_an_interval_that_excludes_zero(tmp_path: Path) -> None:
     assert (same.higher, same.lower, same.p_value) == (0, 0, 1.0)
     text = comparison_markdown(writers, usd_per_eur=1.0)
     assert "**worse** than the frontier writer" in text
+    assert "20.0 points lower (95% interval of the difference: -20.0 to -20.0)" in text
+    assert "p < 0.001" in text
     assert "found no difference in quality" in text
     assert "-20.0 (-20.0 to -20.0)" in text
     assert "0 / 12 / 0" in text

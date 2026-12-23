@@ -514,10 +514,11 @@ def _conclusion(other: WriterScore, confirmed: Difference) -> str:
             f"{_points(confirmed.value)} points from the frontier writer's, with an interval of "
             f"{span} that includes 0. That is not proof that there is none."
         )
-    better = "better" if confirmed.value > 0 else "worse"
+    better, higher = ("better", "higher") if confirmed.value > 0 else ("worse", "lower")
     return (
         f"{name}: **{better}** than the frontier writer. Its confirmed rate is "
-        f"{_points(confirmed.value)} points away (95% interval {span})."
+        f"{abs(confirmed.value) * 100:.1f} points {higher} (95% interval of the difference: "
+        f"{span})."
     )
 
 
@@ -578,7 +579,7 @@ def comparison_markdown(writers: Sequence[WriterScore], usd_per_eur: float) -> s
                     label,
                     f"{_points(d.value)} ({_points(d.low)} to {_points(d.high)})",
                     f"{d.higher} / {d.lower} / {d.pages - d.higher - d.lower}",
-                    f"p = {d.p_value:.3f}",
+                    "p < 0.001" if d.p_value < 0.001 else f"p = {d.p_value:.3f}",
                 ]
                 for w in others
                 for label in ("confirmed", "contradicted")
@@ -622,8 +623,15 @@ def comparison_markdown(writers: Sequence[WriterScore], usd_per_eur: float) -> s
         *(f"- **{WRITERS[Alias(w.alias)].capitalize()} writer:** {_described(w)}" for w in writers),
         f"- **Verifier:** {_verifier(writers)}",
         f"- **Writer prompt version:** `{base.pages[0].row.prompt_version}`",
-        "- **Cost** is the writer's calls, repair rounds included, without the verifier's.",
-        f"- **Sentences without a label:** {unverified}, left out of the rates.",
+        "- **Cost** is the writer's calls, repair rounds included, without the verifier's. Cost "
+        "and time belong to the host as much as to the model.",
+        "- **What favours the frontier writer:** the prompt was written and tuned on models of its "
+        "family. Each page was written once.",
+        "- **The verifier is strict:** on the published pages, the owner found most of the "
+        "sentences it had rejected to be true ([results.md](results.md), calibration). The "
+        "contradicted rates are therefore upper bounds, measured the same way for every writer.",
+        f"- **Sentences without a label:** {unverified}"
+        f"{', left out of the rates' if unverified else ''}.",
     ]
     return "\n".join(out) + "\n"
 
