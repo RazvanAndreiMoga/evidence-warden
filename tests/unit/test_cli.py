@@ -209,7 +209,7 @@ def test_write_reports_pages_and_totals_and_fails_when_a_page_failed(
     monkeypatch.setattr(cli, "require_schema", lambda *_: None)
     monkeypatch.setattr(cli, "load_repo_view", lambda *_: SimpleNamespace(name="o/n"))
     monkeypatch.setattr(cli, "_embedder", lambda *_: None)
-    monkeypatch.setattr(cli, "_search_fn", lambda *_: None)
+    monkeypatch.setattr(cli, "search_fn", lambda *_: None)
     monkeypatch.setattr(llm, "alias_model", lambda *_, **__: "anthropic/m")
     monkeypatch.setattr(cli, "write_repository", lambda *_, **__: report)
     result = runner.invoke(cli.app, ["write", "o/n", "--alias", "cheap", "--effort", "low"])
