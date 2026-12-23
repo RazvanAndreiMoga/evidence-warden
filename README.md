@@ -71,7 +71,7 @@ make eval-gate                     # what CI runs on every pull request: replaye
 uv run warden eval record          # renew the gate's recordings after a prompt change (about $0.02)
 ```
 
-The gate replays recorded embeddings and model responses through the real pipeline, and fails when a metric falls below its threshold in [gate.toml](evals/gate/gate.toml).
+The gate replays recorded embeddings and model responses through the real pipeline, and fails when a metric falls below its threshold in [gate.toml](evals/gate/gate.toml). [Pull request #7](https://github.com/RazvanAndreiMoga/evidence-warden/pull/7) shows it at work: one word reverses the search ranking, and 7 of 17 metrics fail.
 
 Asking questions, from the terminal or from your coding agent (spec: [m4-ask-mcp](docs/specs/m4-ask-mcp.md)):
 

@@ -1,7 +1,7 @@
 # Spec: M5 Evals + CI gate
 
 - **Milestone:** M5
-- **Status:** in progress
+- **Status:** implemented
 - **Decisions:** [ADR-0001](../adr/0001-stack.md) (an evaluator never grades its own model family; the judge is chosen by measured agreement with the owner; no sampling parameters; effort is tuned)
 - **Builds on:** [M1 Index](m1-index.md), [M2 Write](m2-write.md), [M3 Verify](m3-verify.md), [M4 Ask + MCP](m4-ask-mcp.md)
 
@@ -206,4 +206,6 @@ M3's labels had no contradicted sentence among the 120 real page claims: every f
 
 **The gate:** 17 metrics, about a minute, no model call. Two runs gave identical tables. With the ranking reversed, 6 metrics fail: three of the four recall values and three of the four Ask values, because the recorded answers cite lines the broken search never showed.
 
-Still to come: the broken pull request (E14).
+**Done-when (E14):** the gate passed on this milestone's [pull request #6](https://github.com/RazvanAndreiMoga/evidence-warden/pull/6) and failed on [#7](https://github.com/RazvanAndreiMoga/evidence-warden/pull/7), where one word reverses the vector ranking: 7 of 17 metrics below their thresholds. GitHub's Linux runners gave the same values as the Windows machine that made the recordings, in under a minute. #7 was closed without merging.
+
+**Cost of the milestone:** about $5, of the $12 the owner approved.
