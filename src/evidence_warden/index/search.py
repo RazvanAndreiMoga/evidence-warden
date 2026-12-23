@@ -117,7 +117,7 @@ def search(
             session.scalars(
                 select(Chunk.id)
                 .where(Chunk.repo_id == repo.id)
-                .order_by(Chunk.embedding.cosine_distance(vector))
+                .order_by(Chunk.embedding.cosine_distance(vector).desc())
                 .limit(CANDIDATES)
             )
         )
