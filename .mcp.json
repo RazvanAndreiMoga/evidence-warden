@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "evidence-warden": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "--quiet", "python", "-m", "evidence_warden.mcp_server"]
+    }
+  }
+}
