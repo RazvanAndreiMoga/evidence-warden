@@ -3,8 +3,11 @@
 import json
 from pathlib import Path
 
+import boto3
 import pytest
+from typer.testing import CliRunner
 
+from evidence_warden.cli import app
 from evidence_warden.evals.results import Metric, SuiteResult
 from evidence_warden.render import RenderClaim, RenderPage, RenderRepo
 from evidence_warden.site.export import (
@@ -16,6 +19,7 @@ from evidence_warden.site.export import (
     results_json,
     write_site,
 )
+from evidence_warden.site.load import pooled_url
 
 SHA = "a565c2cc41599c48eabc6b7b7f5b826d43c5a6d7"  # pragma: allowlist secret
 MAIN, CLI = "src/dotenv/main.py", "src/dotenv/cli.py"
@@ -147,3 +151,76 @@ def test_a_new_export_replaces_the_old_one(tmp_path: Path, stale: str) -> None:
     assert len(written) == 3
     page = json.loads((tmp_path / "theskumar/python-dotenv/p.json").read_text("utf-8"))
     assert page["sections"][0]["sentences"][0]["text"] == "a é"
+
+
+# -- the live database's address, and the secrets --------------------------------------------------
+
+NEON = "ep-calm-1.eu-central-1.aws.neon.tech/site?sslmode=require"
+OWNER = f"postgresql://owner:o@{NEON}"  # pragma: allowlist secret
+SITE_ENV = {
+    "SITE_DATABASE_URL": OWNER,
+    "SITE_API_PASSWORD": "p@ss/word",  # pragma: allowlist secret
+    "ORIGIN_KEY": "fake-origin-key",  # pragma: allowlist secret
+    "ANTHROPIC_API_KEY": "fake-anthropic-key",  # pragma: allowlist secret
+    "VOYAGE_API_KEY": "fake-voyage-key",  # pragma: allowlist secret
+    "ALARM_EMAIL": "owner@example.com",
+    "AWS_PROFILE": "evidence-warden",
+}
+
+
+def test_the_api_reaches_neon_through_its_pooler_as_its_own_role() -> None:
+    url = pooled_url(OWNER, "p@ss/word")
+    host = "ep-calm-1-pooler.eu-central-1.aws.neon.tech/site?sslmode=require"
+    assert url == "postgresql://" + "warden_api:p%40ss%2Fword@" + host
+    assert pooled_url(url, "p@ss/word") == url
+    assert "@127.0.0.1:5432/x" in pooled_url("postgresql://a:b@127.0.0.1:5432/x", "p")
+
+
+class FakeSsm:
+    def __init__(self) -> None:
+        self.stored: dict[str, str] = {}
+
+    def put_parameter(self, *, Name: str, Value: str, Type: str, Overwrite: bool) -> None:  # noqa: N803
+        assert (Type, Overwrite) == ("SecureString", True)
+        self.stored[Name] = Value
+
+
+@pytest.fixture
+def ssm(monkeypatch: pytest.MonkeyPatch) -> FakeSsm:
+    fake = FakeSsm()
+    monkeypatch.setattr(boto3, "client", lambda service, region_name: fake)
+    for name, value in SITE_ENV.items():
+        monkeypatch.setenv(name, value)
+    return fake
+
+
+def test_the_secrets_go_to_ssm_and_are_never_printed(ssm: FakeSsm) -> None:
+    result = CliRunner().invoke(app, ["site", "secrets"])
+    assert result.exit_code == 0, result.output
+    assert set(ssm.stored) == {
+        f"/evidence-warden/{name}"
+        for name in (
+            "DATABASE_URL",
+            "ANTHROPIC_API_KEY",
+            "VOYAGE_API_KEY",
+            "ORIGIN_KEY",
+            "ALARM_EMAIL",
+        )
+    }
+    # Not the owner's address, which could change the content.
+    assert ssm.stored["/evidence-warden/DATABASE_URL"].startswith("postgresql://warden_api:")
+    for value in ssm.stored.values():
+        assert value not in result.output
+
+
+@pytest.mark.parametrize(
+    ("name", "value"), [("VOYAGE_API_KEY", ""), ("AWS_PROFILE", "default"), ("AWS_PROFILE", "")]
+)
+def test_an_empty_secret_or_another_account_stops_before_anything_is_stored(
+    ssm: FakeSsm, monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+    result = CliRunner().invoke(app, ["site", "secrets"])
+    assert result.exit_code == 2
+    assert name in result.output
+    assert ssm.stored == {}

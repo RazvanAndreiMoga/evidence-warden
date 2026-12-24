@@ -71,7 +71,7 @@ plugins = ["pydantic.mypy"]
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = "boto3"
+module = ["boto3", "cfnlint.*"]
 ignore_missing_imports = true
 
 # ---------------------------------------------------------------- pytest
@@ -91,6 +91,7 @@ filterwarnings = [
 
 [dependency-groups]
 dev = [
+    "cfn-lint>=1.64.0",
     "mypy>=2.5.0",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",

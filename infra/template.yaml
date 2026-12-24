@@ -1,0 +1,284 @@
+# The public site (spec: docs/specs/m7-ui-deploy.md, scope 5; decision: ADR-0002).
+#
+#   visitor -> CloudFront -> S3 (the page and its data)
+#                         -> Lambda function URL (/api/*, /mcp) -> Neon, Anthropic, Voyage AI
+#
+# Deployed by infra/deploy.sh. The roles and the image registry come from bootstrap.yaml.
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: EvidenceWarden, the public site
+
+Parameters:
+  ImageUri:
+    Type: String
+    Description: The API's image in ECR, by digest
+  OriginKey:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: CloudFront sends it with every API request; the API refuses requests without it
+  AlarmEmail:
+    Type: String
+    NoEcho: true
+    Description: Receives the budget alarms
+  BudgetUsd:
+    Type: Number
+    Default: 11
+    Description: AWS costs a month, about 10 EUR
+  DayCapUsd:
+    Type: Number
+    Default: 0.7
+    Description: Model costs a day, after which Ask closes
+  MonthCapUsd:
+    Type: Number
+    Default: 21
+  ReservedConcurrency:
+    Type: Number
+    Default: 0
+    Description: The most copies of the API at once. 0 sets none, for a new account whose own limit is low.
+
+Conditions:
+  Reserve: !Not [!Equals [!Ref ReservedConcurrency, 0]]
+
+Resources:
+  # -- the API ------------------------------------------------------------------------------------
+
+  Api:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: evidence-warden-api
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      Architectures: [arm64]
+      Role: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/evidence-warden-api
+      # Memory also buys CPU, which decides how long a start takes.
+      MemorySize: 2048
+      Timeout: 120
+      ReservedConcurrentExecutions: !If [Reserve, !Ref ReservedConcurrency, !Ref AWS::NoValue]
+      Environment:
+        Variables:
+          SSM_PREFIX: /evidence-warden/
+          DAY_CAP_USD: !Ref DayCapUsd
+          MONTH_CAP_USD: !Ref MonthCapUsd
+      LoggingConfig:
+        LogGroup: !Ref ApiLogs
+      FunctionUrlConfig:
+        # Public, but the API answers 403 without CloudFront's header. With IAM instead, every POST
+        # would need a signed hash of its body from the client, which MCP clients don't send.
+        AuthType: NONE
+        InvokeMode: RESPONSE_STREAM
+
+  # Since October 2025 a public function URL needs this second permission as well.
+  ApiInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Api
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: /evidence-warden/api
+      RetentionInDays: 14
+
+  # -- the page -----------------------------------------------------------------------------------
+
+  Site:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketName: !Sub evidence-warden-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+
+  SitePolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Site
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub ${Site.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Cdn}
+
+  SiteAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: evidence-warden-site
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # -- CloudFront ---------------------------------------------------------------------------------
+
+  Routes:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: evidence-warden-routes
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Every address that isn't a file is the page itself
+        Runtime: cloudfront-js-2.0
+      # Tested by ui/src/routes.test.ts.
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var file = /^\/(assets\/|data\/|favicon\.svg$|robots\.txt$)/;
+          if (!file.test(request.uri)) request.uri = "/index.html";
+          return request;
+        }
+
+  ApiRequest:
+    Type: AWS::CloudFront::OriginRequestPolicy
+    Properties:
+      OriginRequestPolicyConfig:
+        Name: evidence-warden-api
+        # Not Host: a function URL answers only to its own name.
+        HeadersConfig:
+          HeaderBehavior: whitelist
+          Headers:
+            - Accept
+            - CloudFront-Viewer-Address
+            - Content-Type
+            - Last-Event-ID
+            - Mcp-Method
+            - Mcp-Name
+            - MCP-Protocol-Version
+            - Mcp-Session-Id
+            - Origin
+        CookiesConfig: { CookieBehavior: none }
+        QueryStringsConfig: { QueryStringBehavior: all }
+
+  Headers:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: evidence-warden-headers
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: >-
+              default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self';
+              img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none';
+              frame-ancestors 'none'
+          ContentTypeOptions: { Override: true }
+          FrameOptions: { FrameOption: DENY, Override: true }
+          ReferrerPolicy: { ReferrerPolicy: no-referrer, Override: true }
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            Override: true
+        CustomHeadersConfig:
+          Items:
+            - Header: Permissions-Policy
+              Value: camera=(), geolocation=(), microphone=(), payment=()
+              Override: true
+
+  Cdn:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: EvidenceWarden
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        # No access logs: they would hold every question, which is in the address.
+        ViewerCertificate: { CloudFrontDefaultCertificate: true }
+        Origins:
+          - Id: site
+            DomainName: !GetAtt Site.RegionalDomainName
+            OriginAccessControlId: !Ref SiteAccess
+            S3OriginConfig: { OriginAccessIdentity: "" }
+          - Id: api
+            DomainName: !Select [2, !Split ["/", !GetAtt ApiUrl.FunctionUrl]]
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+              # The longest silence. The API sends a sign of life every 15 s while a model thinks.
+              OriginReadTimeout: 60
+            OriginCustomHeaders:
+              - HeaderName: X-Origin-Key
+                HeaderValue: !Ref OriginKey
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+          ResponseHeadersPolicyId: !Ref Headers
+          Compress: true
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt Routes.FunctionARN
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+            OriginRequestPolicyId: !Ref ApiRequest
+            ResponseHeadersPolicyId: !Ref Headers
+            Compress: false # it would hold the events of an answer back
+          - PathPattern: /mcp
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+            OriginRequestPolicyId: !Ref ApiRequest
+            ResponseHeadersPolicyId: !Ref Headers
+            Compress: false
+
+  # -- money --------------------------------------------------------------------------------------
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: evidence-warden
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref BudgetUsd, Unit: USD }
+        # A new account's credits would hide the real cost until they are used up.
+        CostTypes: { IncludeCredit: false, IncludeRefund: false }
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 50
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+
+Outputs:
+  SiteUrl:
+    Value: !Sub https://${Cdn.DomainName}
+  Bucket:
+    Value: !Ref Site
+  Distribution:
+    Value: !Ref Cdn
+  FunctionUrl:
+    Value: !GetAtt ApiUrl.FunctionUrl

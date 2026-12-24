@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 import psycopg
 from psycopg import sql
+from sqlalchemy import make_url
 
 from evidence_warden.db.models import Base
 from evidence_warden.db.session import get_engine, require_schema, upgrade
@@ -31,6 +32,15 @@ class LoadError(RuntimeError):
 class LoadReport:
     rows: dict[str, int]
     role_created: bool
+
+
+def pooled_url(target_url: str, password: str, role: str = API_ROLE) -> str:
+    """The API's address of the database: its own role, through Neon's connection pooler."""
+    url = make_url(target_url).set(username=role, password=password)
+    endpoint, dot, rest = (url.host or "").partition(".")
+    if rest.endswith("neon.tech") and not endpoint.endswith("-pooler"):
+        url = url.set(host=f"{endpoint}-pooler{dot}{rest}")
+    return url.render_as_string(hide_password=False)
 
 
 def _columns(table: str) -> sql.Composed:

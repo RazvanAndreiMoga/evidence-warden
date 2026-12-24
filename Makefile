@@ -7,7 +7,7 @@ COMPOSE := docker compose -f infra/docker-compose.yml --env-file $(ENV_FILE)
 
 .DEFAULT_GOAL := help
 .PHONY: help install fmt lint typecheck test check up down logs test-integration smoke migrate \
-	index-demo search-smoke eval eval-gate
+	index-demo search-smoke eval eval-gate ui ui-check
 
 help: ## List the targets
 	@uv run python -c "import re; [print(f'  {m[0]:<18} {m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile', encoding='utf-8').read(), re.M)]"
@@ -63,3 +63,14 @@ eval: ## Run the free eval suites and update the results table (needs the writte
 
 eval-gate: ## The CI gate: replay the recorded pipeline and compare it with the thresholds (free)
 	uv run warden eval gate
+
+ui: ## The web page on http://localhost:5173, with this database's pages (Ask needs `warden serve`)
+	uv run warden site export
+	npm --prefix ui install --no-fund --no-audit
+	npm --prefix ui run dev
+
+ui-check: ## Everything CI checks on the web page (needs Node 24)
+	npm --prefix ui ci --no-fund --no-audit
+	npm --prefix ui run lint
+	npm --prefix ui test
+	npm --prefix ui run build
