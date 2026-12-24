@@ -48,8 +48,11 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("scope", "visitor", "window_start"),
     )
     op.create_index("ix_api_rate_window_start", "api_rate", ["window_start"])
+    # Without it, deleting a repository reads the whole table once per symbol.
+    op.create_index("ix_symbols_parent_id", "symbols", ["parent_id"])
 
 
 def downgrade() -> None:
+    op.drop_index("ix_symbols_parent_id", "symbols")
     op.drop_table("api_rate")
     op.drop_table("api_spend")

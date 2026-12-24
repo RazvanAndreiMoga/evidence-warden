@@ -23,6 +23,11 @@ htmlcov/
 .cache/
 data/
 
+# Web page: packages, and the data that `warden site export` writes
+node_modules/
+ui/public/data/
+*.tsbuildinfo
+
 # Editors and OS
 .vscode/
 .idea/

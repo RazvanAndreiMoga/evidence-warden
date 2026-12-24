@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     database_url: SecretStr = SecretStr(
-        "postgresql://warden:warden@localhost:5432/warden"  # pragma: allowlist secret
+        "postgresql://warden:warden@127.0.0.1:5432/warden"  # pragma: allowlist secret
     )
     litellm_proxy_url: str = "http://localhost:4000"
     litellm_master_key: SecretStr = SecretStr("sk-change-me")  # pragma: allowlist secret

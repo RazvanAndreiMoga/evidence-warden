@@ -89,7 +89,7 @@ class Symbol(Base):
         BigInteger, ForeignKey("files.id", ondelete="CASCADE"), index=True
     )
     parent_id: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("symbols.id", ondelete="CASCADE")
+        BigInteger, ForeignKey("symbols.id", ondelete="CASCADE"), index=True
     )
     kind: Mapped[str] = mapped_column(String(16))
     """module, class, function or method."""

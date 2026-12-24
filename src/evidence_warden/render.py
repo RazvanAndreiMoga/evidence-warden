@@ -46,6 +46,7 @@ class RenderClaim:
     valid: bool
     status: str | None = None
     verifier_model: str | None = None
+    reason: str | None = None
 
     @property
     def published(self) -> bool:
@@ -97,7 +98,7 @@ def _verifier_models(claims: Sequence[RenderClaim]) -> list[str]:
     return sorted({c.verifier_model for c in claims if c.published and c.verifier_model})
 
 
-def _one_line(text: str) -> str:
+def one_line(text: str) -> str:
     """Model-written text as one line, with nothing in it that a reader could click."""
     return re.sub(r"\s+", " ", strip_links(text)).strip()
 
@@ -109,7 +110,7 @@ def _line_label(cite: Cite) -> str:
 
 def render_page(repo: RenderRepo, page: RenderPage) -> str:
     verifiers = _verifier_models(page.claims)
-    out = [f"# {_one_line(page.title)}", "", label(repo, page.writer_model, verifiers)]
+    out = [f"# {one_line(page.title)}", "", label(repo, page.writer_model, verifiers)]
     footnotes: dict[Cite, int] = {}
     sections: dict[str, list[str]] = {}
     for claim in sorted(page.claims, key=lambda c: c.position):
@@ -120,9 +121,9 @@ def render_page(repo: RenderRepo, page: RenderPage) -> str:
             number = footnotes.setdefault(cite, len(footnotes) + 1)
             refs.append(f"[^{number}]")
         badge = f" {BADGES[claim.status]}" if verifiers else ""
-        sections.setdefault(claim.section, []).append(_one_line(claim.text) + "".join(refs) + badge)
+        sections.setdefault(claim.section, []).append(one_line(claim.text) + "".join(refs) + badge)
     for heading, sentences in sections.items():
-        out += ["", f"## {_one_line(heading)}", "", " ".join(sentences)]
+        out += ["", f"## {one_line(heading)}", "", " ".join(sentences)]
     if footnotes:
         out.append("")
         for cite, number in footnotes.items():
@@ -141,7 +142,7 @@ def render_index(repo: RenderRepo, pages: Sequence[RenderPage]) -> str:
         if verifiers:
             confirmed = sum(c.status == "confirmed" for c in published)
             counts += f", {confirmed} confirmed"
-        out.append(f"- [{_one_line(page.title)}]({page.slug}.md) ({page.kind}, {counts})")
+        out.append(f"- [{one_line(page.title)}]({page.slug}.md) ({page.kind}, {counts})")
     return "\n".join(out) + "\n"
 
 
@@ -175,6 +176,7 @@ def load_pages(engine: Engine, spec: str) -> tuple[RenderRepo, list[RenderPage]]
                             valid=c.citation_valid,
                             status=c.status,
                             verifier_model=c.verifier_model,
+                            reason=c.reason,
                         )
                         for c in claims
                     ),
