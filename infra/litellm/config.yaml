@@ -10,7 +10,7 @@
 # No sampling parameters (temperature/top_p/top_k): current Claude and OpenAI models reject
 # them (ADR-0001, rule 1).
 
-# OpenRouter serves Qwen from several providers. Alibaba's endpoint lists structured outputs as
+# For the judge. OpenRouter serves Qwen from several providers. Alibaba's endpoint lists structured outputs as
 # supported but answers in prose, so it is left out (checked on 2026-12-23).
 x-qwen-routing: &qwen-routing
   provider:
@@ -69,16 +69,39 @@ model_list:
       model: anthropic/claude-haiku-5-5
       api_key: os.environ/ANTHROPIC_API_KEY
 
+  # The open-weight writers of the M6 comparison. Each is pinned to one host, because hosts serve
+  # the same weights at different precision and the comparison must say what was measured. If the
+  # host is down the call fails; it never moves to another one (ADR-0001, rule 4).
   - model_name: open
     litellm_params:
       model: openrouter/qwen/qwen3.8-2.4t-a95b
       api_key: os.environ/OPENROUTER_API_KEY
-      extra_body: *qwen-routing
-      # Not in LiteLLM 1.114.2's price map; OpenRouter list price on 2026-12-20 (USD/token).
+      extra_body:
+        provider:
+          require_parameters: true
+          only: [fireworks]
+          allow_fallbacks: false
+      # Not in LiteLLM 1.114.2's price map; this host's price on 2026-12-23 (USD/token).
       input_cost_per_token: 0.000002
       output_cost_per_token: 0.000006
       cache_read_input_token_cost: 0.00000025
       cache_creation_input_token_cost: 0.000002
+
+  - model_name: open-small
+    # Fits on one large GPU. This host serves it unquantized (bf16).
+    litellm_params:
+      model: openrouter/qwen/qwen3.8-27b
+      api_key: os.environ/OPENROUTER_API_KEY
+      extra_body:
+        provider:
+          require_parameters: true
+          only: [crusoe/bf16]
+          allow_fallbacks: false
+      # Not in LiteLLM 1.114.2's price map; this host's price on 2026-12-23 (USD/token).
+      input_cost_per_token: 0.00000025
+      output_cost_per_token: 0.000002
+      cache_read_input_token_cost: 0.00000015
+      cache_creation_input_token_cost: 0.00000025
 
   - model_name: embed
     litellm_params:
@@ -93,7 +116,7 @@ litellm_settings:
   request_timeout: 600
 
 router_settings:
-  # Only the live Ask agent may fall back. writer/verifier/judge*/open never do: a silent model
+  # Only the live Ask agent may fall back. writer/verifier/judge*/open* never do: a silent model
   # switch would corrupt the measurements (ADR-0001, rule 3).
   fallbacks:
     - asker: ["cheap"]

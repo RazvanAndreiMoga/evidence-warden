@@ -7,6 +7,7 @@ import litellm
 import pytest
 import yaml
 
+from evidence_warden.evals.comparison import WRITERS
 from evidence_warden.evals.judge_set import CANDIDATES, SAME_FAMILY
 from evidence_warden.llm import CHAT_ALIASES, FORBIDDEN_PARAMS, Alias
 
@@ -18,6 +19,7 @@ NO_FALLBACK = {
     Alias.JUDGE_ALT,
     Alias.JUDGE_REF,
     Alias.OPEN,
+    Alias.OPEN_SMALL,
 }
 
 
@@ -64,20 +66,22 @@ def test_only_the_ask_alias_falls_back(config: dict[str, Any]) -> None:
     assert not (sources | targets) & NO_FALLBACK
 
 
-def test_qwen_never_goes_to_the_provider_that_ignores_the_schema(
+def test_the_judge_never_goes_to_the_provider_that_ignores_the_schema(
     deployments: dict[str, dict[str, Any]],
 ) -> None:
-    qwen = [
-        e["litellm_params"]
-        for e in deployments.values()
-        if "/qwen/" in e["litellm_params"]["model"]
-    ]
-    assert len(qwen) == 2
-    for params in qwen:
-        assert params["extra_body"]["provider"] == {
-            "require_parameters": True,
-            "ignore": ["alibaba"],
-        }
+    params = deployments[Alias.JUDGE]["litellm_params"]
+    assert params["extra_body"]["provider"] == {"require_parameters": True, "ignore": ["alibaba"]}
+
+
+@pytest.mark.parametrize("alias", [Alias.OPEN, Alias.OPEN_SMALL])
+def test_the_open_writers_are_pinned_to_one_host(
+    deployments: dict[str, dict[str, Any]], alias: str
+) -> None:
+    """m6 F10: another host may serve the same weights at another precision."""
+    provider = deployments[alias]["litellm_params"]["extra_body"]["provider"]
+    assert len(provider["only"]) == 1
+    assert provider["allow_fallbacks"] is False
+    assert provider["require_parameters"] is True
 
 
 def _family(entry: dict[str, Any]) -> str:
@@ -89,8 +93,8 @@ def _family(entry: dict[str, Any]) -> str:
 def test_evaluators_never_grade_their_own_family(deployments: dict[str, dict[str, Any]]) -> None:
     """ADR-0001: judges favour their own model family, so each evaluator comes from another."""
     family = {alias: _family(entry) for alias, entry in deployments.items()}
-    # The verifier grades the claims of both writers compared in M6.
-    assert family[Alias.VERIFIER] not in {family[Alias.WRITER], family[Alias.OPEN]}
+    # The verifier grades the claims of the writers compared in M6.
+    assert family[Alias.VERIFIER] not in {family[alias] for alias in WRITERS}
     # The judge grades the Ask agent's answers, which come from `cheap` when `asker` falls back.
     for judge in (Alias.JUDGE, Alias.JUDGE_ALT):
         assert family[judge] not in {family[Alias.ASKER], family[Alias.CHEAP]}

@@ -210,6 +210,20 @@ def test_a_call_that_was_not_recorded_is_stale() -> None:
         case.stream("cheap", ASK)
 
 
+def test_a_live_tape_replays_the_cases_it_keeps(monkeypatch: pytest.MonkeyPatch) -> None:
+    message = {"role": "assistant", "content": "{}"}
+    old = Response("page", "WriterOutput", 1, "cheap", message, "stop", 1, 1, 0.0)
+    tape = Tape({("page", "WriterOutput", 1): old}, live=True, kept=frozenset({"page"}))
+    model = FakeStructured(lambda n, _: json.dumps({"call": n}))
+    monkeypatch.setattr(llm, "complete", model)
+    schema = {"json_schema": {"name": "WriterOutput"}}
+    kept = tape.case("page").complete("cheap", ASK, response_format=schema)
+    assert (kept.choices[0].message.content, len(model.calls)) == ("{}", 0)
+    new = tape.case("attack:x").complete("cheap", ASK, response_format=schema)
+    assert (new.choices[0].message.content, len(model.calls)) == ('{"call": 1}', 1)
+    assert sorted(case for case, *_ in tape.responses) == ["attack:x", "page"]
+
+
 # -- prompts -------------------------------------------------------------------------------------
 
 

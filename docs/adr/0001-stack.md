@@ -53,12 +53,13 @@ Each of the remaining parts is added to `pyproject.toml` in the milestone that f
 | `judge-ref` | `anthropic/claude-opus-5-5` | 4.00 / 20.00 | Same family as `asker`: measured to show the family effect, never the judge |
 | `cheap` | `anthropic/claude-haiku-5-5` | 0.10 / 0.50 | Planned as small and cheap, for development and the CI gate |
 | `open` | `openrouter/qwen/qwen3.8-2.4t-a95b` | 2.00 / 6.00 | Planned as open-weight, Qwen class. This is the strongest Qwen whose weights are published (it has a Hugging Face ID). |
+| `open-small` | `openrouter/qwen/qwen3.8-27b` | 0.25 / 2.00 | The second open-weight writer of the M6 comparison: small enough for one large GPU |
 | `embed` | `voyage/voyage-code-4`, 1024 dimensions | 0.12 / – | Code-specific; the first 200M tokens are free |
 
 Rationale for the choices that weren't obvious:
 
 - **The verifier is not Claude.** In M6 the writer changes (Claude vs Qwen) while the verifier stays fixed. A Claude verifier would be grading its own family's writing in that comparison, and self-preference bias would favour the frontier side. GPT-6.2 Sol costs the same as the writer. If M3 calibration (kappa against my 150 labels) comes out below 0.6, the first fix is to move up to `openai/gpt-6.3-astra` (8 / 40), which is a config change.
-- **Why `open` is not `qwen4-max`.** The "Max" Qwen models are API-only: no weights are published. The newest open-weight Qwen 4 model (`qwen4-35b-a3b`, 0.02 / 0.15) is far smaller; it's a good second data point for M6 if time allows.
+- **Why `open` is not `qwen4-max`.** The "Max" Qwen models are API-only: no weights are published. The newest open-weight Qwen 4 model (`qwen4-35b-a3b`, 0.02 / 0.15) is far smaller. M6 adds a small model as a second data point, `open-small`: Qwen 3.8 27B, which differs from `open` mainly in size: same maker, same generation.
 - **The judge is chosen by measurement, and starts outside the Claude family.** The plan asked for "the strongest model". What a judge actually needs is to agree with a careful human, and model *family* turns out to matter as much as size.
   - **Evidence:**
     - LLM judges favour output from their own model family, not only their own output.
@@ -88,15 +89,15 @@ Rationale for the choices that weren't obvious:
 2. **Prices are pinned, not fetched.** Costs come from LiteLLM's price map.
    - **What the map covers:** it has cache-read and long-context prices. Flat per-token prices would overstate cost once the writer uses prompt caching.
    - **Pinned to the bundled copy:** by default, LiteLLM downloads the newest map when it is imported, so the same code could report different costs on different days. `LITELLM_LOCAL_MODEL_COST_MAP=True`, set both in the app and in the proxy container, keeps the copy bundled with 1.114.2.
-   - **Unknown models:** a model that copy doesn't know (today Qwen 3.8, for `open` and `judge`, and GPT-6.3 Astra, for `judge-alt`) gets explicit prices, cache reads included, in `infra/litellm/config.yaml`.
+   - **Unknown models:** a model that copy doesn't know (today the Qwen 3.8 models, for `open`, `open-small` and `judge`, and GPT-6.3 Astra, for `judge-alt`) gets explicit prices, cache reads included, in `infra/litellm/config.yaml`.
    - **Checked by a test:** a unit test confirms that every alias produces a non-zero cost.
 
    The 2026-12-20 map agrees with the table above.
 3. **Fallbacks only where measurement doesn't depend on the model.**
    - `asker` falls back to `cheap` (a live-demo availability fallback).
-   - `writer`, `verifier`, `judge` (with its two comparison aliases) and `open` have **no** fallbacks: a silent model switch would corrupt every number built on them.
+   - `writer`, `verifier`, `judge` (with its two comparison aliases), `open` and `open-small` have **no** fallbacks: a silent model switch would corrupt every number built on them.
    - Every run records the model that actually answered (`runs.model`).
-4. **Reproducible open-weight runs.** OpenRouter may route one model to different hosts and quantizations. M6 pins the provider (`provider.order`, `allow_fallbacks: false`) for the comparison run and reports which host served it.
+4. **Reproducible open-weight runs.** OpenRouter may route one model to different hosts and quantizations. M6 pins each open-weight writer to one host (`provider.only`, `allow_fallbacks: false`) and reports which host served it: Fireworks for `open`, which doesn't state its precision (no host of this model does), and Crusoe for `open-small`, unquantized (bf16).
 5. **Effort is tuned, not defaulted.** Defaults differ between models (Sonnet 5.5: `high`; Haiku 5.5 and Opus 5.5: `medium`). M2 measures quality against cost for `writer` at two effort levels before the full runs. Result (21 December, spec m2-write C10): `high` cost the same as `medium` and was valid more often at draft, so `writer` runs at `high`, the default of `warden write`.
 
 ## Consequences

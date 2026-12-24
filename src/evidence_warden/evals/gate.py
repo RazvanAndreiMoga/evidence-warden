@@ -30,6 +30,7 @@ from evidence_warden.agents.writer import PageWriter
 from evidence_warden.db.models import Claim, Page
 from evidence_warden.db.session import get_engine, upgrade
 from evidence_warden.evals.asks import AskRow, EvalError, read_jsonl
+from evidence_warden.evals.gate_security import measure_security
 from evidence_warden.evals.replay import GATE_DIR, Tape
 from evidence_warden.evals.stats import mean
 from evidence_warden.evals.suites import REFUSED, TOP_K, citations, claims, score_hits
@@ -37,6 +38,7 @@ from evidence_warden.golden import golden_path, load_items
 from evidence_warden.guard.answers import check_answer
 from evidence_warden.guard.citations import check_claim
 from evidence_warden.guard.fence import TAG, fence
+from evidence_warden.guard.injection import flag_lines
 from evidence_warden.index.embed import CachedEmbedder
 from evidence_warden.index.pipeline import index_repository
 from evidence_warden.index.search import search
@@ -158,6 +160,9 @@ def guard_problem(case: Mapping[str, Any]) -> str:
         files = {path: ["x = 1"] * count for path, count in case["files"].items()}
         found = sorted({e.check for e in check_claim(case["text"], cites, files).errors})
         return "" if found == sorted(case["errors"]) else f"errors: {found}"
+    if kind == "flag":
+        lines = sorted(flag_lines(case["lines"]))
+        return "" if lines == case["flagged"] else f"flagged: {lines}"
     if kind == "fence":
         text = fence(case["text"], source=case.get("source", "acme/demo"))
         closing = text.lower().count(f"</{TAG}>")
@@ -374,6 +379,8 @@ def measure(
     say("wrote, verified and rewrote a page")
     measured |= measure_asks(engine, views, embedder, tape, model, effort)
     say(f"answered {len(QUESTIONS)} questions")
+    measured |= measure_security(tape, model, effort)
+    say("asked with planted attacks")
     problems = run_guard_cases()
     for case, problem in problems.items():
         if problem:

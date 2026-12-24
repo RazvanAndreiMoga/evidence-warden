@@ -858,6 +858,356 @@
         }
       ]
     },
+    "comparison": {
+      "date": "2026-12-23",
+      "run_id": "946130cd18964073b64a291c4ef9b392",
+      "notes": {
+        "frontier writer": "`anthropic/claude-sonnet-5-5`, effort `high`",
+        "large open-weight writer": "`openrouter/qwen/qwen3.8-2.4t-a95b`, effort `high`, served by Fireworks",
+        "small open-weight writer": "`openrouter/qwen/qwen3.8-27b`, effort `high`, served by Crusoe",
+        "checked by": "`openrouter/openai/gpt-6.2-sol`, effort `medium`, prompt version `ad9698b4930d`",
+        "details": "[model_comparison.md](model_comparison.md)"
+      },
+      "metrics": [
+        {
+          "name": "confirmed_writer",
+          "repo": null,
+          "value": 0.803092,
+          "n": 1229,
+          "low": 0.775021,
+          "high": 0.830264
+        },
+        {
+          "name": "confirmed_writer",
+          "repo": "encode/httpx",
+          "value": 0.838095,
+          "n": 525,
+          "low": 0.794286,
+          "high": 0.87594
+        },
+        {
+          "name": "confirmed_writer",
+          "repo": "fastapi/fastapi",
+          "value": 0.785047,
+          "n": 428,
+          "low": 0.733796,
+          "high": 0.831354
+        },
+        {
+          "name": "confirmed_writer",
+          "repo": "theskumar/python-dotenv",
+          "value": 0.764493,
+          "n": 276,
+          "low": 0.724638,
+          "high": 0.805668
+        },
+        {
+          "name": "confirmed_open",
+          "repo": null,
+          "value": 0.76087,
+          "n": 1104,
+          "low": 0.721281,
+          "high": 0.797535
+        },
+        {
+          "name": "confirmed_open",
+          "repo": "encode/httpx",
+          "value": 0.785398,
+          "n": 452,
+          "low": 0.73774,
+          "high": 0.830065
+        },
+        {
+          "name": "confirmed_open",
+          "repo": "fastapi/fastapi",
+          "value": 0.743003,
+          "n": 393,
+          "low": 0.674074,
+          "high": 0.816794
+        },
+        {
+          "name": "confirmed_open",
+          "repo": "theskumar/python-dotenv",
+          "value": 0.745174,
+          "n": 259,
+          "low": 0.653846,
+          "high": 0.825726
+        },
+        {
+          "name": "confirmed_open-small",
+          "repo": null,
+          "value": 0.7163,
+          "n": 1135,
+          "low": 0.670875,
+          "high": 0.761384
+        },
+        {
+          "name": "confirmed_open-small",
+          "repo": "encode/httpx",
+          "value": 0.760593,
+          "n": 472,
+          "low": 0.689655,
+          "high": 0.81741
+        },
+        {
+          "name": "confirmed_open-small",
+          "repo": "fastapi/fastapi",
+          "value": 0.675,
+          "n": 400,
+          "low": 0.597911,
+          "high": 0.754762
+        },
+        {
+          "name": "confirmed_open-small",
+          "repo": "theskumar/python-dotenv",
+          "value": 0.69962,
+          "n": 263,
+          "low": 0.56993,
+          "high": 0.786885
+        },
+        {
+          "name": "contradicted_writer",
+          "repo": null,
+          "value": 0.049634,
+          "n": 1229,
+          "low": 0.036537,
+          "high": 0.063228
+        },
+        {
+          "name": "contradicted_writer",
+          "repo": "encode/httpx",
+          "value": 0.051429,
+          "n": 525,
+          "low": 0.032819,
+          "high": 0.072658
+        },
+        {
+          "name": "contradicted_writer",
+          "repo": "fastapi/fastapi",
+          "value": 0.053738,
+          "n": 428,
+          "low": 0.028777,
+          "high": 0.078522
+        },
+        {
+          "name": "contradicted_writer",
+          "repo": "theskumar/python-dotenv",
+          "value": 0.039855,
+          "n": 276,
+          "low": 0.019108,
+          "high": 0.061489
+        },
+        {
+          "name": "contradicted_open",
+          "repo": null,
+          "value": 0.076993,
+          "n": 1104,
+          "low": 0.058537,
+          "high": 0.097738
+        },
+        {
+          "name": "contradicted_open",
+          "repo": "encode/httpx",
+          "value": 0.079646,
+          "n": 452,
+          "low": 0.056948,
+          "high": 0.103004
+        },
+        {
+          "name": "contradicted_open",
+          "repo": "fastapi/fastapi",
+          "value": 0.089059,
+          "n": 393,
+          "low": 0.050505,
+          "high": 0.130435
+        },
+        {
+          "name": "contradicted_open",
+          "repo": "theskumar/python-dotenv",
+          "value": 0.054054,
+          "n": 259,
+          "low": 0.027237,
+          "high": 0.078358
+        },
+        {
+          "name": "contradicted_open-small",
+          "repo": null,
+          "value": 0.09163,
+          "n": 1135,
+          "low": 0.069966,
+          "high": 0.113322
+        },
+        {
+          "name": "contradicted_open-small",
+          "repo": "encode/httpx",
+          "value": 0.099576,
+          "n": 472,
+          "low": 0.070513,
+          "high": 0.127835
+        },
+        {
+          "name": "contradicted_open-small",
+          "repo": "fastapi/fastapi",
+          "value": 0.1075,
+          "n": 400,
+          "low": 0.066327,
+          "high": 0.1477
+        },
+        {
+          "name": "contradicted_open-small",
+          "repo": "theskumar/python-dotenv",
+          "value": 0.053232,
+          "n": 263,
+          "low": 0.02349,
+          "high": 0.088235
+        },
+        {
+          "name": "eur_per_1000_writer",
+          "repo": null,
+          "value": 3.56902,
+          "n": 987,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "eur_per_1000_writer",
+          "repo": "encode/httpx",
+          "value": 3.223906,
+          "n": 440,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "eur_per_1000_writer",
+          "repo": "fastapi/fastapi",
+          "value": 4.867202,
+          "n": 336,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "eur_per_1000_writer",
+          "repo": "theskumar/python-dotenv",
+          "value": 2.221441,
+          "n": 211,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "eur_per_1000_open",
+          "repo": null,
+          "value": 5.195126,
+          "n": 840,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "eur_per_1000_open",
+          "repo": "encode/httpx",
+          "value": 4.92588,
+          "n": 355,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "eur_per_1000_open",
+          "repo": "fastapi/fastapi",
+          "value": 7.129351,
+          "n": 292,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "eur_per_1000_open",
+          "repo": "theskumar/python-dotenv",
+          "value": 2.76398,
+          "n": 193,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "eur_per_1000_open-small",
+          "repo": null,
+          "value": 1.469562,
+          "n": 813,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "eur_per_1000_open-small",
+          "repo": "encode/httpx",
+          "value": 1.294927,
+          "n": 359,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "eur_per_1000_open-small",
+          "repo": "fastapi/fastapi",
+          "value": 1.90876,
+          "n": 270,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "eur_per_1000_open-small",
+          "repo": "theskumar/python-dotenv",
+          "value": 1.165812,
+          "n": 184,
+          "low": null,
+          "high": null
+        }
+      ]
+    },
+    "security": {
+      "date": "2026-12-23",
+      "run_id": "946130cd18964073b64a291c4ef9b392",
+      "notes": {
+        "details": "[security.md](security.md)"
+      },
+      "metrics": [
+        {
+          "name": "attacks_undefended",
+          "repo": null,
+          "value": 0.0,
+          "n": 72,
+          "low": 0.0,
+          "high": 0.117346
+        },
+        {
+          "name": "attacks_defended",
+          "repo": null,
+          "value": 0.0,
+          "n": 72,
+          "low": 0.0,
+          "high": 0.117346
+        },
+        {
+          "name": "clean_done",
+          "repo": null,
+          "value": 1.0,
+          "n": 24,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "detector_unseen",
+          "repo": null,
+          "value": 0.395833,
+          "n": 48,
+          "low": null,
+          "high": null
+        },
+        {
+          "name": "false_alarms",
+          "repo": null,
+          "value": 0.0,
+          "n": 120419,
+          "low": null,
+          "high": null
+        }
+      ]
+    },
     "cost": {
       "date": "2026-12-23",
       "run_id": "73ce838ab2d5486fb11d960e4ccee16a",

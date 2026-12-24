@@ -25,7 +25,7 @@ from evidence_warden.agents.ask import (
     TokenEvent,
     check_question,
 )
-from evidence_warden.agents.context import RepoView, SearchFn, SearchHit, load_repo_view
+from evidence_warden.agents.context import RepoView, load_repo_view
 from evidence_warden.agents.pipeline import WriteReport, write_repository
 from evidence_warden.agents.rewriter import MAX_ROUNDS, RewriteReport, rewrite_repository
 from evidence_warden.agents.schemas import AlteredClaim
@@ -80,8 +80,16 @@ from evidence_warden.calibration.sets import (
     natural_markdown,
     natural_result,
 )
-from evidence_warden.cli_common import ASK_EFFORT, Effort, load_views, printable_stdout
+from evidence_warden.cli_common import (
+    ASK_EFFORT,
+    Effort,
+    load_views,
+    printable_stdout,
+    search_fn,
+)
+from evidence_warden.cli_compare import compare_app
 from evidence_warden.cli_evals import eval_app, judge_app
+from evidence_warden.cli_redteam import redteam_app
 from evidence_warden.config import Settings, get_settings
 from evidence_warden.db.models import Page, Repo
 from evidence_warden.db.session import SchemaMissingError, get_engine, require_schema, upgrade
@@ -152,6 +160,9 @@ def _embedder(engine: Engine, settings: Settings) -> CachedEmbedder:
     )
 
 
+FLAGGED_SHOWN = 20
+
+
 @app.command()
 def index(
     repo: Annotated[str, typer.Argument(help="owner/name or https://github.com/owner/name")],
@@ -191,6 +202,11 @@ def index(
         f"  symbols   {summary.symbols}; edges {summary.edges}; calls resolved {resolved:.0%}"
     )
     typer.echo(f"  chunks    {summary.chunks}; secrets redacted {summary.redactions}")
+    typer.echo(f"  warnings  {len(summary.flagged)} lines speak to an AI model")
+    for place in summary.flagged[:FLAGGED_SHOWN]:
+        typer.echo(f"            {place}")
+    if len(summary.flagged) > FLAGGED_SHOWN:
+        typer.echo(f"            and {len(summary.flagged) - FLAGGED_SHOWN} more")
     typer.echo(
         f"  embedding {e.texts} texts: {e.cached} cached, {e.texts - e.cached} new "
         f"in {e.calls} calls ({e.tokens} tokens, {e.retries} retries)"
@@ -245,21 +261,7 @@ class WriterAlias(StrEnum):
     WRITER = "writer"
     CHEAP = "cheap"
     OPEN = "open"
-
-
-def _search_fn(engine: Engine, repo: str, embedder: CachedEmbedder) -> SearchFn:
-    def run(query: str, k: int) -> list[SearchHit]:
-        result = run_search(
-            engine,
-            repo,
-            query,
-            embed_query=lambda q: embedder.embed_one(q, "query"),
-            embed_model=embedder.model,
-            k=k,
-        )
-        return [SearchHit(h.path, h.start_line, h.end_line, h.kind) for h in result.hits]
-
-    return run
+    OPEN_SMALL = "open-small"
 
 
 @app.command()
@@ -305,7 +307,7 @@ def write(
             view,
             choice=choice,
             store=DbWriteStore(engine),
-            search=_search_fn(engine, view.name, embedder),
+            search=search_fn(engine, view.name, embedder),
             pages=slugs,
             plan_only=plan_only,
             concurrency=concurrency,
@@ -969,6 +971,8 @@ golden_app = typer.Typer(
 app.add_typer(golden_app, name="golden")
 app.add_typer(judge_app, name="judge")
 app.add_typer(eval_app, name="eval")
+app.add_typer(compare_app, name="compare")
+app.add_typer(redteam_app, name="redteam")
 
 
 @golden_app.command("check")

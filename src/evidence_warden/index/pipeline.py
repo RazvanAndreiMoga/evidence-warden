@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import Engine
 
 from evidence_warden.db.session import require_schema
+from evidence_warden.guard.injection import flag_lines
 from evidence_warden.index import chunk as chunking
 from evidence_warden.index.clone import RepoId, fetch, git_dir_for, parse_repo
 from evidence_warden.index.embed import CachedEmbedder, EmbedStats
@@ -55,6 +56,8 @@ class IndexSummary:
     calls_resolved: int = 0
     chunks: int = 0
     redactions: int = 0
+    flagged: list[str] = field(default_factory=list)
+    """`path:line (kind)` of the lines that speak to an AI model (m6, scope 3)."""
     embed: EmbedStats = field(default_factory=EmbedStats)
     seconds: float = 0.0
 
@@ -152,6 +155,11 @@ def index_repository(
     summary.calls_resolved = sum(1 for e in calls if e.dst is not None)
     summary.chunks = len(inputs)
     summary.redactions = sum(f.redactions for f in indexed)
+    summary.flagged = [
+        f"{f.path}:{number} ({kind})"
+        for f in indexed
+        for number, kind in sorted(flag_lines(split_lines(f.content)).items())
+    ]
     summary.seconds = round(time.monotonic() - started, 1)
 
     write_index(

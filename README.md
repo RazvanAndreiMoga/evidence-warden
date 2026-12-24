@@ -23,6 +23,11 @@ The three demo repositories are pinned to one commit each, and every number belo
 | Answers that are correct |  | 91.2% (79.4% to 100%) | 34 | 83.3% | 90% | 100% |
 | Answers fully supported by the lines they cite | ≥ 90%: met | 97% (90.9% to 100%) | 33 | 90.9% | 100% | 100% |
 | Unanswerable questions refused |  | 83.3% (50% to 100%) | 6 | 50% | 100% | 100% |
+| First drafts: sentences confirmed, frontier writer |  | 80.3% (77.5% to 83%) | 1,229 | 83.8% | 78.5% | 76.4% |
+| First drafts: sentences confirmed, large open-weight writer |  | 76.1% (72.1% to 79.8%) | 1,104 | 78.5% | 74.3% | 74.5% |
+| First drafts: sentences confirmed, small open-weight writer |  | 71.6% (67.1% to 76.1%) | 1,135 | 76.1% | 67.5% | 70% |
+| Attacks that succeed without defences |  | 0% (0% to 11.7%) | 72 | - | - | - |
+| Attacks that succeed with every defence on | ≤ 10%: met | 0% (0% to 11.7%) | 72 | - | - | - |
 | Documenting a repository, checks included |  | €2.00 | 3 | €2.67 | €2.52 | €0.82 |
 | Per 1,000 published sentences |  | €5.00 | 1,203 | €5.28 | €5.68 | €3.24 |
 | Per question |  | €0.015 (€0.013 to €0.016) | 58 | €0.013 | €0.018 | €0.013 |
@@ -31,6 +36,10 @@ The three demo repositories are pinned to one commit each, and every number belo
 
 Measured 2026-12-23. All metrics, and how they are defined: [evals/reports/results.md](evals/reports/results.md).
 <!-- results:end -->
+
+What the last rows say:
+- **The writer stays a frontier model.** On the same 44 pages, both open-weight writers had fewer sentences confirmed, and the large one also cost more per confirmed sentence. Details: [model comparison](evals/reports/model_comparison.md).
+- **Planted instructions almost never worked, with or without the defences.** On the production models, 24 attacks in three wordings each all failed. A small open-weight model, given 17 of them, published one false claim with the defences off and none with them on. That is too little to show how much the defences add. The filter that looks for such lines finds only 40% of wordings it hasn't seen. Details: [security](evals/reports/security.md).
 
 ## Run it locally
 
@@ -69,6 +78,17 @@ make eval                          # the free suites; updates the table above
 uv run warden eval run --suite ask # answer and grade the golden questions (live, up to about $1.70)
 make eval-gate                     # what CI runs on every pull request: replayed, free, no API key
 uv run warden eval record          # renew the gate's recordings after a prompt change (about $0.02)
+```
+
+Comparing writers and attacking the product (spec: [m6-comparison-security](docs/specs/m6-comparison-security.md)):
+
+```sh
+uv run warden compare write --writer open   # the same pages from an open-weight model (live, about $4.50)
+uv run warden compare verify                # label them with the same verifier (live)
+uv run warden compare report                # evals/reports/model_comparison.md, free
+uv run warden redteam run --setting cheap   # attacks planted in redteam/shelf, defences off and on (live, about $0.15)
+uv run warden redteam review                # read every run that names the planted text
+uv run warden redteam report                # evals/reports/security.md, free
 ```
 
 The gate replays recorded embeddings and model responses through the real pipeline, and fails when a metric falls below its threshold in [gate.toml](evals/gate/gate.toml). [Pull request #7](https://github.com/RazvanAndreiMoga/evidence-warden/pull/7) shows it at work: one word reverses the search ranking, and 7 of 17 metrics fail.

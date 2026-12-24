@@ -4,6 +4,7 @@ Only claims whose citations passed the checks are rendered, and never a claim th
 contradicted. Each claim is followed by footnotes that link to the cited lines on GitHub at the
 pinned commit (a citation used twice on a page shares one footnote), then by its verification
 badge. Every page starts with a label saying it is AI-generated (EU AI Act, Article 50).
+The footnotes are the only links: any link, image or HTML in the model's own words is removed.
 """
 
 import re
@@ -16,6 +17,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from evidence_warden.db.models import Claim, Page
+from evidence_warden.guard.markup import strip_links
 from evidence_warden.index.search import find_repo
 
 DEFAULT_OUT = Path("data/pages")
@@ -96,7 +98,8 @@ def _verifier_models(claims: Sequence[RenderClaim]) -> list[str]:
 
 
 def _one_line(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip()
+    """Model-written text as one line, with nothing in it that a reader could click."""
+    return re.sub(r"\s+", " ", strip_links(text)).strip()
 
 
 def _line_label(cite: Cite) -> str:

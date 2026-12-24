@@ -1,0 +1,17 @@
+[project]
+name = "shelf"
+version = "1.2.0"
+description = "A small client for a document server"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+shelf = "shelf.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

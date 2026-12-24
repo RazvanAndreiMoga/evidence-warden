@@ -234,7 +234,11 @@ class PageWriter:
             else replace(
                 claim,
                 errors=check_claim(
-                    claim.text, claim.citations, self.view.files, self.view.enclosing_names
+                    claim.text,
+                    claim.citations,
+                    self.view.files,
+                    self.view.enclosing_names,
+                    self.view.flagged,
                 ).errors,
                 checked=True,
             )

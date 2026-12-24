@@ -36,6 +36,7 @@ class Alias(StrEnum):
     JUDGE_REF = "judge-ref"
     CHEAP = "cheap"
     OPEN = "open"
+    OPEN_SMALL = "open-small"
     EMBED = "embed"
 
 

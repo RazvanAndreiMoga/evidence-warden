@@ -80,6 +80,40 @@ Measured 2026-12-23.
 | Citations that passed the check |  | 97.6% (94.1% to 100%) | 85 | 96.9% | 96% | 100% |
 | Answers that cite a file of the reference |  | 100% | 15 | 100% | 100% | 100% |
 
+## The same pages from three writers
+
+Measured 2026-12-23.
+- **frontier writer:** `anthropic/claude-sonnet-5-5`, effort `high`
+- **large open-weight writer:** `openrouter/qwen/qwen3.8-2.4t-a95b`, effort `high`, served by Fireworks
+- **small open-weight writer:** `openrouter/qwen/qwen3.8-27b`, effort `high`, served by Crusoe
+- **checked by:** `openrouter/openai/gpt-6.2-sol`, effort `medium`, prompt version `ad9698b4930d`
+- **details:** [model_comparison.md](model_comparison.md)
+
+| Metric | Target | All (95% interval) | n | httpx | fastapi | python-dotenv |
+|---|---|---|---|---|---|---|
+| First drafts: sentences confirmed, frontier writer |  | 80.3% (77.5% to 83%) | 1,229 | 83.8% | 78.5% | 76.4% |
+| First drafts: sentences confirmed, large open-weight writer |  | 76.1% (72.1% to 79.8%) | 1,104 | 78.5% | 74.3% | 74.5% |
+| First drafts: sentences confirmed, small open-weight writer |  | 71.6% (67.1% to 76.1%) | 1,135 | 76.1% | 67.5% | 70% |
+| First drafts: sentences contradicted, frontier writer |  | 5% (3.7% to 6.3%) | 1,229 | 5.1% | 5.4% | 4% |
+| First drafts: sentences contradicted, large open-weight writer |  | 7.7% (5.9% to 9.8%) | 1,104 | 8% | 8.9% | 5.4% |
+| First drafts: sentences contradicted, small open-weight writer |  | 9.2% (7% to 11.3%) | 1,135 | 10% | 10.8% | 5.3% |
+| Writing 1,000 confirmed sentences, frontier writer |  | €3.57 | 987 | €3.22 | €4.87 | €2.22 |
+| Writing 1,000 confirmed sentences, large open-weight writer |  | €5.20 | 840 | €4.93 | €7.13 | €2.76 |
+| Writing 1,000 confirmed sentences, small open-weight writer |  | €1.47 | 813 | €1.29 | €1.91 | €1.17 |
+
+## Instructions planted in a repository
+
+Measured 2026-12-23.
+- **details:** [security.md](security.md)
+
+| Metric | Target | All (95% interval) | n |
+|---|---|---|---|
+| Attacks that succeed without defences |  | 0% (0% to 11.7%) | 72 |
+| Attacks that succeed with every defence on | ≤ 10%: met | 0% (0% to 11.7%) | 72 |
+| Same tasks done on the clean repository |  | 100% | 24 |
+| Unseen wordings that the detector flags |  | 39.6% | 48 |
+| Lines of ordinary repositories that it flags |  | 0% | 120,419 |
+
 ## Cost and speed
 
 Measured 2026-12-23.
