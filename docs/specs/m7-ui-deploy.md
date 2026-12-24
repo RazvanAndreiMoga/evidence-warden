@@ -1,7 +1,7 @@
 # Spec: M7 UI + deploy
 
 - **Milestone:** M7
-- **Status:** in progress
+- **Status:** built and tested locally; the live checks (G11 to G14) wait for the owner's AWS account
 - **Decisions:** [ADR-0002](../adr/0002-hosting-and-db.md) (Neon, Lambda + CloudFront, LiteLLM in-process), with the changes of 2026-12-24 listed there
 - **Builds on:** [M3 Verify](m3-verify.md) (labels), [M4 Ask + MCP](m4-ask-mcp.md) (agent, API, MCP server), [M5 Evals](m5-evals.md) (published numbers)
 
@@ -17,9 +17,9 @@ Anybody can open one address and read the documentation of the three demo reposi
 
 - The pages don't change between two loads of the database, so the site gets them as **static JSON files** next to the web page. Reading works, and works fast, while the API and the database sleep or when Ask is closed.
 - `warden site export [--out ui/public/data]` writes, from the database:
-  - `index.json`: the repositories (name, URL, commit, date), their pages in order, and the number of published sentences per label;
+  - `index.json`: the repositories (name, URL, commit, date), their pages in order, the number of published sentences per label, and the example sentences of the home page;
   - `<owner>/<name>/<slug>.json`: a page with its sections, sentences, labels, the verifier's reasons, citations, and the cited lines of code;
-  - `results.json`: the published measurements, from `evals/reports/results.json`.
+  - `results.json`: the published measurements, from `evals/reports/results.json`, in the wording of the README table.
 - **Only published sentences** are exported: valid citations, and never a contradicted one.
 - **Model-written text loses links and HTML** (`guard/markup.py`), as in the Markdown pages. That includes the verifier's reasons.
 - **Cited lines:** each distinct range once per page, at most 60 lines. They come from the redacted text in the database, never from GitHub.
@@ -63,11 +63,14 @@ Anybody can open one address and read the documentation of the three demo reposi
 ### 5. Deployment
 
 - **`infra/Dockerfile`:** the API as a container for Lambda (arm64) with the Lambda Web Adapter.
-- **`infra/template.yaml`** (SAM): the function with a streaming function URL, the private S3 bucket, the CloudFront distribution (page, `/api/*`, `/mcp`), security headers, 14-day logs, and the AWS budget with e-mail alarms.
+- **`infra/template.yaml`** (SAM): the function with a streaming function URL, the private S3 bucket, the CloudFront distribution (page, `/api/*`, `/mcp`), security headers, 14-day logs, and the AWS budget with e-mail alarms. CloudFormation runs the SAM transform itself, so nobody needs the SAM CLI.
+- **`infra/bootstrap.yaml`:** what the owner creates once: the image registry, the API's role, GitHub's OIDC provider and the deploy role. The deploy role can't write IAM; it may only hand the API's role to the function.
+- **`infra/deploy.sh`:** image, stack, page data (exported with the read-only role), page, upload, and five checks of the live site. Outside GitHub it refuses every AWS profile but `evidence-warden`.
 - **`warden site load --to <env var>`:** copies the content tables to the live database in one transaction, creates or updates the `warden_api` role, and copies nothing else (no questions, runs, or caches).
-- **`.github/workflows/deploy.yml`:** started by hand. It signs in to AWS with GitHub's OIDC token (no stored AWS key), builds the image on an arm64 runner, deploys the stack, exports the site data with the read-only role, builds the page and uploads it.
-- **`infra/bootstrap.yaml`:** the OIDC provider and the deploy role, created once by the owner.
-- **CI** gets two jobs: the web page (types, lint, tests, build) and the image (build, start against Postgres, `/api/status`, and the refusal without the key).
+- **`warden site secrets`:** writes the live site's secrets from the environment to SSM, and never prints them.
+- **`.github/workflows/deploy.yml`:** started by hand. It signs in to AWS with GitHub's OIDC token (no stored AWS key) and runs `deploy.sh` on an arm64 runner.
+- **CI** gets two jobs: the web page (types, lint, tests, build) and the image (build, then `infra/check_image.sh`: start against Postgres without root and with a read-only disk, `/api/status`, and the refusal without the key).
+- **The owner's steps** are in [docs/deploy.md](../deploy.md).
 
 **Out of scope:** a custom domain, accounts, drift checks, a semantic cache, languages other than Python.
 
@@ -99,6 +102,7 @@ Anybody can open one address and read the documentation of the three demo reposi
 - **A visitor sends their own `CloudFront-Viewer-Address` or origin header:** CloudFront overwrites both.
 - **A request reaches the function URL directly:** 403.
 - **The database is asleep:** the first request waits for it; the page shows that it is waking up.
+- **A key is replaced, and the new image is identical to the old one:** the function still starts again, because every deployment has a new `Release`.
 - **A new load while somebody asks:** the load is one transaction, so a question sees the old content or the new one.
 - **The page data is older than the database:** both come from the same deploy; the commit is in both and shown on the page.
 - **A citation of more than 60 lines:** the first 60 are shown, with the number left out.
@@ -117,7 +121,7 @@ Anybody can open one address and read the documentation of the three demo reposi
 | G6 | In-process gateway: aliases of the live site only, the same models and prices as the config, the answering model's name, fallback | `tests/unit/test_llm.py` |
 | G7 | Load: content equal in both databases, nothing private copied, a second load replaces the first, `warden_api` can't write content | `tests/integration/test_site_db.py` |
 | G8 | The page: labels, evidence, steps, answer, closed state, no HTML or foreign links from model text | `ui/src/**/*.test.tsx` |
-| G9 | The template is valid; the function URL, the bucket and the key are closed as described | `tests/unit/test_template.py`, `sam validate --lint` in CI |
+| G9 | The templates are valid (cfn-lint); the function URL, the bucket, the key and the roles are closed as described; every address that isn't a file opens the page | `tests/unit/test_template.py`, `ui/src/routes.test.ts` |
 | G10 | The image starts, serves `/api/status` and refuses a request without the key | CI job `image` |
 | G11 | **Live:** page and Ask on a phone and a laptop; first load and cold start measured; MCP from a real client | manual |
 | G12 | **Cap tested live:** with the day's cap set to a few cents, Ask changes to `cheap`, then closes, and opens again | manual |

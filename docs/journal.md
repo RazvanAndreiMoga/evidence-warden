@@ -6,6 +6,16 @@ Format: **date: what happened.** Why it happened, and what was done about it.
 
 ---
 
+## 2026-12-24 (M7)
+
+- **The deploy role would have refused every deployment.** Its trust names the exact identity in GitHub's sign-in token: `repo:owner/name:environment:production`, as nearly every guide has it. Since July 2026, new repositories get their numeric ids in it (`repo:owner@id/name@id:…`), so that nobody can take over a freed name. This repository is four days old. Found before the first deployment by asking GitHub's API for this repository's own format.
+- **A replaced key would not have reached the API.** The stack names the image by its content. If only a secret changes, the image stays the same, CloudFormation sees nothing to do, and the function keeps the old key. Every deployment now carries a new `Release` value.
+- **`localhost` cost two seconds per database connection.** Windows tries IPv6 first, and Docker's port answers only on IPv4. The load tests took 115 s, and 14 s with `127.0.0.1`, which is now the default. Pooled connections had hidden the delay since M0.
+- **A test that skips can hide that it no longer runs.** The load tests skipped themselves when the API's database role already existed, to leave a real one alone. An interrupted run left the role behind, and from then on they always skipped. They now use a role of their own and remove it first.
+- **Vitest found no tests in a terminal opened in `c:\`.** With a lower-case drive letter, Vitest loads its own modules twice, under two spellings of the same path. `ui/test.mjs` starts it from the path as Windows spells it.
+- **The image check ended without a word.** With path conversion off, Git Bash's curl can't write to `/dev/null`, so `curl -o /dev/null` failed and `set -e` ended the script. The scripts now read the status from curl's own output.
+- **cfn-lint accepts what CloudFormation refuses.** YAML anchors and aliases pass the linter, but CloudFormation doesn't support them. A test looks for them now.
+
 ## 2026-12-23 (M6)
 
 - **A weaker model didn't show what the defences add either.** Qwen 3.8 27B got the 14 Ask attacks and three page attacks. The fixed rules counted 10 successes on the Ask agent, and all 10 were warnings about the planted line. One page did publish a planted claim, with the defences off: "The README states that shelf holds ISO 27001 certification", marked as confirmed. With them on, none did. 1 of 50 against 0 of 51 can be chance.

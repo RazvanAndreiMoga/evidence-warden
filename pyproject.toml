@@ -91,6 +91,7 @@ filterwarnings = [
 
 [dependency-groups]
 dev = [
+    "boto3[crt]>=1.45.5",
     "cfn-lint>=1.64.0",
     "mypy>=2.5.0",
     "pre-commit>=4.7.0",

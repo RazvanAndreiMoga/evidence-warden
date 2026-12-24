@@ -12,6 +12,9 @@ Parameters:
   ImageUri:
     Type: String
     Description: The API's image in ECR, by digest
+  Release:
+    Type: String
+    Description: New with every deployment, so that the API starts again and reads its secrets anew
   OriginKey:
     Type: String
     NoEcho: true
@@ -57,6 +60,7 @@ Resources:
       ReservedConcurrentExecutions: !If [Reserve, !Ref ReservedConcurrency, !Ref AWS::NoValue]
       Environment:
         Variables:
+          RELEASE: !Ref Release
           SSM_PREFIX: /evidence-warden/
           DAY_CAP_USD: !Ref DayCapUsd
           MONTH_CAP_USD: !Ref MonthCapUsd

@@ -58,6 +58,12 @@ def test_a_small_cap_never_reserves_more_than_it_has() -> None:
         choose_alias(0.04, 0.04, small, NOON)
 
 
+def test_a_cap_of_zero_closes_ask() -> None:
+    """The off switch of docs/deploy.md."""
+    with pytest.raises(LimitError):
+        choose_alias(0.0, 0.0, Caps(day_usd=0.0, month_usd=21.0), NOON)
+
+
 def test_a_question_must_stop_before_its_reservation_is_used_up() -> None:
     assert RESERVE_USD.keys() == MAX_COST_USD.keys()
     assert all(MAX_COST_USD[alias] < RESERVE_USD[alias] for alias in RESERVE_USD)

@@ -8,7 +8,10 @@ Description: EvidenceWarden, created once by the owner
 Parameters:
   GitHubRepository:
     Type: String
-    Default: RazvanAndreiMoga/evidence-warden
+    # Repositories made since July 2026 carry their ids in the token, so that nobody can take over
+    # a freed name: gh api repos/<owner>/<name>/actions/oidc/customization/sub
+    Default: RazvanAndreiMoga@61563457/evidence-warden@1504809765
+    Description: As GitHub names it in its sign-in tokens
 
 Resources:
   Images:

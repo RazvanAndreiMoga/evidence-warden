@@ -16,6 +16,8 @@ Rules for coding agents (and humans) working on EvidenceWarden. EvidenceWarden w
 | `make index-demo` | Index the three demo repositories at their pinned commits (`evals/repos.toml`) |
 | `make eval` | Run the free eval suites on the local database and update `evals/reports/results.*` and the README table |
 | `make eval-gate` | The CI gate: replay the recorded pipeline against `evals/gate/gate.toml` (free, no model calls) |
+| `make ui` | The web page on `http://localhost:5173`, with this database's pages (Ask needs `warden serve`) |
+| `make ui-check` | Lint, types, tests and build of the web page, as in CI (needs Node 24) |
 | `make search-smoke` | M1 done-when: each smoke query finds its file in the top 5 (live; embeddings are free) |
 
 Add a dependency with `uv add <pkg>` (or `uv add --dev <pkg>`), never by editing `uv.lock` by hand.
@@ -24,7 +26,8 @@ Add a dependency with `uv add <pkg>` (or `uv add --dev <pkg>`), never by editing
 
 ```
 src/evidence_warden/  the package: cli.py, cli_evals.py (`warden judge`, `warden eval`),
-                      cli_compare.py (`warden compare`), cli_redteam.py (`warden redteam`), config.py,
+                      cli_compare.py (`warden compare`), cli_redteam.py (`warden redteam`),
+                      cli_site.py (`warden site`), config.py,
                       llm.py (the only module that calls models),
                       render.py (Markdown pages), golden.py (golden questions and their checks)
   db/                 SQLAlchemy models and Alembic migrations
@@ -33,10 +36,13 @@ src/evidence_warden/  the package: cli.py, cli_evals.py (`warden judge`, `warden
                       structured calls, store
   agents/prompts/     prompt files, one per role, versioned by content hash
   tools/              the read-only tools shared by the Ask agent and the MCP server
-  api/                the HTTP app: /api/ask (server-sent events) and /mcp
+  api/                the HTTP app: /api/ask (server-sent events) and /mcp; live.py is the public
+                      site's version, with limits and no stored questions
+  site/               the public site: export.py (the page's data files), load.py (its database)
   mcp_server/         the MCP server (stdio via `python -m evidence_warden.mcp_server`, and HTTP)
   guard/              deterministic checks: citations, answers, links and HTML, fencing of
-                      repository data, lines that speak to an AI model (injection.py)
+                      repository data, lines that speak to an AI model (injection.py), and the public
+                      site's spending cap and limits per visitor (limits.py)
   calibration/        the verifier against the owner's labels: set, labeller, metrics, report
   evals/              the suites, the judge and its set, results.py (the only source of published
                       numbers), replay.py, gate.py and gate_security.py (the CI gate),
@@ -52,8 +58,11 @@ evals/                repos.toml (pinned demo repositories), datasets/ (smoke se
                       set, the owner's labels, golden questions, judge set, planted attacks),
                       reports/ (results, calibration, saved Ask answers and grades, model comparison,
                       security), gate/ (the CI gate's recordings and thresholds)
+ui/                   the web page (React, Vite, TypeScript); its tests are next to the code
 redteam/shelf/        the small package that the attacks are planted in; its own tests, not ours
-infra/                docker-compose.yml, litellm/config.yaml (model aliases), later template.yaml (SAM)
+infra/                docker-compose.yml, litellm/config.yaml (model aliases), and the public site:
+                      Dockerfile, template.yaml (SAM), bootstrap.yaml (roles), deploy.sh
+docs/deploy.md        how the public site is deployed, limited, tested and taken down
 docs/specs/           one spec per feature, written before the code
 docs/adr/             architecture decisions
 docs/journal.md       problems and fixes, as they happen

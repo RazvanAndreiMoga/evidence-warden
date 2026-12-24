@@ -65,6 +65,10 @@ def test_the_api_streams_and_holds_no_secret_in_its_settings(site: dict[str, Any
     variables = api["Environment"]["Variables"]
     assert not [name for name in variables if SECRET_WORDS.search(name)]
     assert variables["SSM_PREFIX"] == "/evidence-warden/"
+    # The same image again would change nothing, and a new key would never be read.
+    assert variables["RELEASE"] == {"Ref": "Release"}
+    assert "Default" not in site["Parameters"]["Release"]
+    assert '"Release=$tag"' in (INFRA / "deploy.sh").read_text("utf-8")
     assert of(site, "ApiLogs")["RetentionInDays"] == 14
     for name in ("OriginKey", "AlarmEmail"):
         parameter = site["Parameters"][name]
@@ -153,6 +157,9 @@ def test_the_roles_reach_only_what_they_need() -> None:
     assert list(trust) == ["StringEquals"]  # no wildcards
     subject = trust["StringEquals"]["token.actions.githubusercontent.com:sub"]
     assert subject == {"Sub": "repo:${GitHubRepository}:environment:production"}
+    # GitHub puts both ids into the tokens of repositories made since July 2026.
+    repository = template["Parameters"]["GitHubRepository"]["Default"]
+    assert re.fullmatch(r"[\w-]+@\d+/[\w-]+@\d+", repository)
 
 
 def _list(value: str | list[str]) -> list[str]:

@@ -39,7 +39,7 @@ digest=$(aws ecr describe-images --repository-name evidence-warden-api \
 echo "== stack"
 aws cloudformation deploy --stack-name evidence-warden --template-file infra/template.yaml \
   --capabilities CAPABILITY_AUTO_EXPAND --no-fail-on-empty-changeset --parameter-overrides \
-  "ImageUri=$registry/evidence-warden-api@$digest" \
+  "ImageUri=$registry/evidence-warden-api@$digest" "Release=$tag" \
   "OriginKey=$(secret ORIGIN_KEY)" "AlarmEmail=$(secret ALARM_EMAIL)" \
   ${STACK_PARAMETERS:-}
 
