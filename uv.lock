@@ -391,6 +391,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
+    { name = "boto3" },
     { name = "detect-secrets" },
     { name = "fastapi" },
     { name = "httpx" },
@@ -401,6 +402,7 @@ dependencies = [
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
     { name = "pydantic-settings" },
+    { name = "pyyaml" },
     { name = "sqlalchemy" },
     { name = "tree-sitter" },
     { name = "tree-sitter-python" },
@@ -421,6 +423,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
+    { name = "boto3", specifier = ">=1.45.5" },
     { name = "detect-secrets", specifier = "==1.5.0" },
     { name = "fastapi", specifier = ">=0.168.4" },
     { name = "httpx", specifier = ">=0.29.0" },
@@ -431,6 +434,7 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "sqlalchemy", specifier = ">=2.1.10" },
     { name = "tree-sitter", specifier = ">=0.27.0" },
     { name = "tree-sitter-python", specifier = ">=0.25.0" },
