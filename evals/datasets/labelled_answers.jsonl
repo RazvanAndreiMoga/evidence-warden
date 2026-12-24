@@ -1,0 +1,30 @@
+{"item": "ans-01", "correctness": "partly", "groundedness": "partly", "note": "It keeps the text before the first form feed (split on \\f, element 0, line 1133), not the last; the rest is right.", "labelled_at": "2026-12-23T14:13:50+00:00"}
+{"item": "ans-02", "correctness": "partly", "groundedness": "partly", "note": "The lookup order is reversed: with override=True the file's values are applied last and win (lines 306-308). The main point, when the default is used, is right and shown.", "labelled_at": "2026-12-23T14:13:50+00:00"}
+{"item": "ans-03", "correctness": "partly", "groundedness": "partly", "note": "200 and 201 do allow a body (the codes without one are 1xx, 204, 205 and 304), and the cited lines don't show which codes; the rest is right.", "labelled_at": "2026-12-23T14:13:50+00:00"}
+{"item": "ans-04", "correctness": "correct", "groundedness": "partly", "note": "Right. But only httpx.get's docstring has the note about request bodies; AsyncClient.get's (lines 1763-1767) does not.", "labelled_at": "2026-12-23T14:13:50+00:00"}
+{"item": "ans-05", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:50+00:00"}
+{"item": "ans-06", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:50+00:00"}
+{"item": "ans-07", "correctness": "partly", "groundedness": "partly", "note": "With PYTHON_DOTENV_DISABLED it returns False (line 422), not True; the rest is right.", "labelled_at": "2026-12-23T14:13:50+00:00"}
+{"item": "ans-08", "correctness": "correct", "groundedness": "supported", "note": "It gives only the transport way to change it, which the reference accepts.", "labelled_at": "2026-12-23T14:13:50+00:00"}
+{"item": "ans-09", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:50+00:00"}
+{"item": "ans-10", "correctness": "partly", "groundedness": "partly", "note": "Borderline with wrong/unsupported. The default is 5.0 (line 246), not 10: half of the question is answered wrongly. The half about turning timeouts off is right and shown.", "labelled_at": "2026-12-23T14:13:50+00:00"}
+{"item": "ans-11", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:50+00:00"}
+{"item": "ans-12", "correctness": "partly", "groundedness": "partly", "note": "SSL_CERT_FILE is checked first (line 34), so the file wins over the directory, not the reverse; the rest is right.", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-13", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-14", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-15", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-16", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-17", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-18", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-19", "correctness": "correct", "groundedness": "partly", "note": "Right. But the cited OpenAPI lines (393-422) don't show that response_model still appears in the schema.", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-20", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-21", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-22", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-23", "correctness": "partly", "groundedness": "partly", "note": "resolve_variables keeps None as None (lines 301-302); it doesn't turn it into an empty string. The main point is right.", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-24", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-25", "correctness": "partly", "groundedness": "partly", "note": "The getter raises RuntimeError (line 585) and the test expects RuntimeError (line 776), not ValueError; where elapsed is set is right.", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-26", "correctness": "partly", "groundedness": "partly", "note": "Swagger UI is registered only when openapi_url and docs_url are both set (line 1164), not either of them; the rest is right.", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-27", "correctness": "partly", "groundedness": "partly", "note": "Single-quoted values can span lines too (README line 187, regex on line 27); 'only double-quoted' is wrong.", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-28", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-29", "correctness": "correct", "groundedness": "supported", "note": "", "labelled_at": "2026-12-23T14:13:51+00:00"}
+{"item": "ans-30", "correctness": "partly", "groundedness": "partly", "note": "dotenv run reads the file as utf-8 (line 192), not latin-1; the rest is right.", "labelled_at": "2026-12-23T14:13:51+00:00"}

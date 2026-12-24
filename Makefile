@@ -7,7 +7,7 @@ COMPOSE := docker compose -f infra/docker-compose.yml --env-file $(ENV_FILE)
 
 .DEFAULT_GOAL := help
 .PHONY: help install fmt lint typecheck test check up down logs test-integration smoke migrate \
-	index-demo search-smoke
+	index-demo search-smoke eval eval-gate
 
 help: ## List the targets
 	@uv run python -c "import re; [print(f'  {m[0]:<18} {m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile', encoding='utf-8').read(), re.M)]"
@@ -57,3 +57,9 @@ index-demo: ## Index the three demo repositories at their pinned commits (evals/
 
 search-smoke: ## M1 done-when: each smoke query finds its file in the top 5 (live, free)
 	uv run pytest -m live tests/live/test_search_smoke.py -v -s
+
+eval: ## Run the free eval suites and update the results table (needs the written pages)
+	uv run warden eval run
+
+eval-gate: ## The CI gate: replay the recorded pipeline and compare it with the thresholds (free)
+	uv run warden eval gate

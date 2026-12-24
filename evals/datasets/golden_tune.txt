@@ -1,0 +1,22 @@
+# The tuning questions for the Ask agent (spec: docs/specs/m5-evals.md, scope 5), one id per line.
+# Per repository: 5 answerable ones and 1 unanswerable one. The other 40 are held out: no prompt
+# or setting is chosen by looking at them. Drawn with seed 2026 from the questions `asker` had
+# already answered for the judge set, before any of its answers was read or graded.
+httpx-01
+httpx-07
+httpx-10
+httpx-12
+httpx-14
+httpx-18
+fastapi-07
+fastapi-08
+fastapi-09
+fastapi-11
+fastapi-13
+fastapi-16
+dotenv-01
+dotenv-02
+dotenv-05
+dotenv-08
+dotenv-14
+dotenv-18

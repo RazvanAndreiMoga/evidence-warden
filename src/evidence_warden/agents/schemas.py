@@ -1,4 +1,5 @@
-"""Structured outputs of the planner, writer, verifier and alterer (specs: m2-write, m3-verify).
+"""Structured outputs of the agents, the alterers and the judge (specs: m2-write, m3-verify,
+m5-evals).
 
 The schemas avoid features that some providers' structured outputs reject: every field is
 required, extra fields are forbidden, there are no numeric or length constraints (the code
@@ -103,3 +104,37 @@ class AlteredClaim(_Strict):
     """The claim with exactly one checkable detail made false."""
     change: str
     """What was changed, for the record; never shown to the labeller."""
+
+
+# -- m5-evals: the rewriter and the judge ---------------------------------------------------------
+
+Correctness = Literal["correct", "partly", "wrong"]
+Groundedness = Literal["supported", "partly", "unsupported"]
+
+CORRECTNESS: tuple[Correctness, ...] = ("correct", "partly", "wrong")
+GROUNDEDNESS: tuple[Groundedness, ...] = ("supported", "partly", "unsupported")
+
+
+class RewrittenClaim(_Strict):
+    id: str
+    text: str
+
+
+class RewriterOutput(_Strict):
+    rewritten: list[RewrittenClaim]
+    dropped: list[str]
+    """Ids of claims whose cited lines support no useful sentence."""
+
+
+class JudgeOutput(_Strict):
+    correctness: Correctness
+    correctness_reason: str
+    groundedness: Groundedness
+    groundedness_reason: str
+
+
+class AlteredAnswer(_Strict):
+    answer: str
+    """The answer with one fact made false."""
+    change: str
+    """What was changed, for the record; never shown to the labeller or the judge."""

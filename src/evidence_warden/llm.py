@@ -32,6 +32,8 @@ class Alias(StrEnum):
     VERIFIER = "verifier"
     ASKER = "asker"
     JUDGE = "judge"
+    JUDGE_ALT = "judge-alt"
+    JUDGE_REF = "judge-ref"
     CHEAP = "cheap"
     OPEN = "open"
     EMBED = "embed"

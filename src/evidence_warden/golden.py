@@ -24,6 +24,7 @@ from evidence_warden.index.search import SearchError
 from evidence_warden.tools.repo import path_problem
 
 GOLDEN_DIR = Path("evals/datasets/golden_questions")
+TUNE_PATH = Path("evals/datasets/golden_tune.txt")
 MIN_PER_REPO = 15
 MAX_PER_REPO = 20
 MIN_TOTAL = 50
@@ -69,6 +70,14 @@ class GoldenItem(BaseModel):
 def golden_path(repo: str, directory: Path = GOLDEN_DIR) -> Path:
     """`owner/name` → `<directory>/<name>.jsonl`."""
     return directory / f"{repo.rsplit('/', 1)[-1]}.jsonl"
+
+
+def tuning_ids(path: Path = TUNE_PATH) -> frozenset[str]:
+    """The questions the Ask agent may be tuned on (m5-evals, scope 5); the rest are held out."""
+    if not path.exists():
+        raise GoldenError(f"{path} does not exist")
+    lines = (line.strip() for line in path.read_text(encoding="utf-8").splitlines())
+    return frozenset(line for line in lines if line and not line.startswith("#"))
 
 
 def load_items(path: Path) -> list[GoldenItem]:

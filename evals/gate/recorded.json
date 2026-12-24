@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-23",
+  "models": {
+    "cheap": "anthropic/claude-haiku-5-5",
+    "embed": "voyage/voyage-code-4"
+  },
+  "prompts": {
+    "writer": "de4baba73410",
+    "verifier": "ad9698b4930d",
+    "rewriter": "924b7bc889ac",
+    "asker": "88762d0544aa",
+    "tools": "6beef1cd4800"
+  }
+}

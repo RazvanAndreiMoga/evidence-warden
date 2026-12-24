@@ -1,5 +1,7 @@
 """Spec B4: tree-sitter parsing into symbols and raw edges."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from evidence_warden.index.parse import ParsedFile, module_name, parse_python
@@ -148,3 +150,11 @@ def test_empty_file() -> None:
     assert [(s.kind, s.qualname, s.start_line, s.end_line) for s in parsed.symbols] == [
         ("module", "pkg", 1, 1)
     ]
+
+
+def test_files_can_be_parsed_from_several_threads_at_once() -> None:
+    """One shared parser raised "the parser is already in use" (m5-evals)."""
+    text = "\n".join(f"def f{n}():\n    return g{n}()\n" for n in range(2_000))
+    with ThreadPoolExecutor(8) as pool:
+        parsed = list(pool.map(lambda n: parse_python(f"m{n}.py", text), range(24)))
+    assert {len(p.symbols) for p in parsed} == {2_001}

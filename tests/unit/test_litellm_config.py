@@ -7,10 +7,18 @@ import litellm
 import pytest
 import yaml
 
+from evidence_warden.evals.judge_set import CANDIDATES, SAME_FAMILY
 from evidence_warden.llm import CHAT_ALIASES, FORBIDDEN_PARAMS, Alias
 
 PROVIDERS = {"anthropic", "openrouter", "voyage"}
-NO_FALLBACK = {Alias.WRITER, Alias.VERIFIER, Alias.JUDGE, Alias.OPEN}
+NO_FALLBACK = {
+    Alias.WRITER,
+    Alias.VERIFIER,
+    Alias.JUDGE,
+    Alias.JUDGE_ALT,
+    Alias.JUDGE_REF,
+    Alias.OPEN,
+}
 
 
 @pytest.fixture(scope="module")
@@ -56,6 +64,22 @@ def test_only_the_ask_alias_falls_back(config: dict[str, Any]) -> None:
     assert not (sources | targets) & NO_FALLBACK
 
 
+def test_qwen_never_goes_to_the_provider_that_ignores_the_schema(
+    deployments: dict[str, dict[str, Any]],
+) -> None:
+    qwen = [
+        e["litellm_params"]
+        for e in deployments.values()
+        if "/qwen/" in e["litellm_params"]["model"]
+    ]
+    assert len(qwen) == 2
+    for params in qwen:
+        assert params["extra_body"]["provider"] == {
+            "require_parameters": True,
+            "ignore": ["alibaba"],
+        }
+
+
 def _family(entry: dict[str, Any]) -> str:
     """The model's maker: `anthropic/claude-...` -> anthropic, `openrouter/qwen/...` -> qwen."""
     parts = entry["litellm_params"]["model"].split("/")
@@ -68,7 +92,17 @@ def test_evaluators_never_grade_their_own_family(deployments: dict[str, dict[str
     # The verifier grades the claims of both writers compared in M6.
     assert family[Alias.VERIFIER] not in {family[Alias.WRITER], family[Alias.OPEN]}
     # The judge grades the Ask agent's answers, which come from `cheap` when `asker` falls back.
-    assert family[Alias.JUDGE] not in {family[Alias.ASKER], family[Alias.CHEAP]}
+    for judge in (Alias.JUDGE, Alias.JUDGE_ALT):
+        assert family[judge] not in {family[Alias.ASKER], family[Alias.CHEAP]}
+
+
+def test_only_the_reference_judge_shares_the_ask_agents_family(
+    deployments: dict[str, dict[str, Any]],
+) -> None:
+    """m5-evals E4: `SAME_FAMILY` is what keeps the reference out of the choice."""
+    family = {alias: _family(entry) for alias, entry in deployments.items()}
+    same = {judge for judge in CANDIDATES if family[judge] == family[Alias.ASKER]}
+    assert same == SAME_FAMILY
 
 
 def test_embed_is_an_embedding_model(deployments: dict[str, dict[str, Any]]) -> None:

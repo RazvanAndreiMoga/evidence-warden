@@ -1,10 +1,8 @@
 """The `warden` command line. Commands arrive milestone by milestone."""
 
-import io
 import json
-import sys
 import uuid
-from collections.abc import Sequence
+from collections import Counter
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -18,7 +16,6 @@ from sqlalchemy.orm import Session
 
 from evidence_warden import llm
 from evidence_warden.agents.ask import (
-    DEFAULT_EFFORT,
     AnswerEvent,
     Asker,
     AskError,
@@ -30,6 +27,7 @@ from evidence_warden.agents.ask import (
 )
 from evidence_warden.agents.context import RepoView, SearchFn, SearchHit, load_repo_view
 from evidence_warden.agents.pipeline import WriteReport, write_repository
+from evidence_warden.agents.rewriter import MAX_ROUNDS, RewriteReport, rewrite_repository
 from evidence_warden.agents.schemas import AlteredClaim
 from evidence_warden.agents.store import DbAskStore, DbVerifyStore, DbWriteStore, record_run
 from evidence_warden.agents.structured import ModelChoice, RunRecord
@@ -48,7 +46,6 @@ from evidence_warden.calibration.dataset import (
     PER_REPO,
     SET_PATH,
     CalibrationError,
-    Item,
     RepoSource,
     build_set,
     read_items,
@@ -62,11 +59,29 @@ from evidence_warden.calibration.run import (
     REPORT_PATH,
     CalibrationReport,
     fmt,
+    read_verdicts,
     run_calibration,
     saved_run,
     stored_labels,
     write_verdicts,
 )
+from evidence_warden.calibration.sets import (
+    MISCITED_REPORT,
+    MISCITED_SET,
+    NATURAL_LABELS,
+    NATURAL_REPORT,
+    NATURAL_SET,
+    NATURAL_VERDICTS,
+    LabelledSource,
+    SetName,
+    build_miscited,
+    build_natural,
+    miscited_markdown,
+    natural_markdown,
+    natural_result,
+)
+from evidence_warden.cli_common import ASK_EFFORT, Effort, load_views, printable_stdout
+from evidence_warden.cli_evals import eval_app, judge_app
 from evidence_warden.config import Settings, get_settings
 from evidence_warden.db.models import Page, Repo
 from evidence_warden.db.session import SchemaMissingError, get_engine, require_schema, upgrade
@@ -230,12 +245,6 @@ class WriterAlias(StrEnum):
     WRITER = "writer"
     CHEAP = "cheap"
     OPEN = "open"
-
-
-class Effort(StrEnum):
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
 
 
 def _search_fn(engine: Engine, repo: str, embedder: CachedEmbedder) -> SearchFn:
@@ -437,24 +446,98 @@ def _print_verify_report(report: VerifyReport, choice: ModelChoice, usd_per_eur:
     )
 
 
+class RewriterAlias(StrEnum):
+    WRITER = "writer"
+    CHEAP = "cheap"
+
+
+@app.command()
+def rewrite(
+    repo: Annotated[str, typer.Argument(help="owner/name, or name if unique (must be verified)")],
+    alias: Annotated[
+        RewriterAlias, typer.Option("--alias", help="Model alias that corrects the sentences")
+    ] = RewriterAlias.WRITER,
+    effort: Annotated[
+        Effort, typer.Option("--effort", help="Reasoning effort of the writer")
+    ] = Effort.HIGH,
+    verifier: Annotated[
+        VerifierAlias, typer.Option("--verifier", help="Model alias that checks the new sentences")
+    ] = VerifierAlias.VERIFIER,
+    rounds: Annotated[
+        int,
+        typer.Option("--rounds", min=1, max=MAX_ROUNDS, help="Rewrites per claim, over all runs"),
+    ] = MAX_ROUNDS,
+    concurrency: Annotated[
+        int, typer.Option("--concurrency", min=1, max=8, help="Batches sent at the same time")
+    ] = 4,
+) -> None:
+    """Correct the sentences `warden verify` found false, and check them again (spec: m5-evals)."""
+    settings = get_settings()
+    engine = get_engine(settings)
+    try:
+        require_schema(engine)
+        view = load_repo_view(engine, repo)
+    except (SearchError, SchemaMissingError) as exc:
+        typer.echo(f"rewrite failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    if verifier is VerifierAlias.CHEAP:
+        typer.echo(FAMILY_WARNING, err=True)
+    store = DbVerifyStore(engine)
+    try:
+        labels = store.current_labels(view.repo_id)
+        if labels and not labels["contradicted"] and not labels["unverified"]:
+            typer.echo(f"{view.name}: no contradicted claims, nothing to rewrite")
+            return
+        report = rewrite_repository(
+            view,
+            writer=ModelChoice(
+                alias.value, llm.alias_model(alias.value, settings=settings), effort.value
+            ),
+            verifier=ModelChoice(
+                verifier.value, llm.alias_model(verifier.value, settings=settings), "medium"
+            ),
+            store=store,
+            rounds=rounds,
+            concurrency=concurrency,
+        )
+    except Exception as exc:  # could not start; any runs made are already recorded
+        typer.echo(f"rewrite failed: {type(exc).__name__}: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    _print_rewrite_report(report, settings.usd_per_eur)
+    if report.errors or report.after["unverified"]:
+        raise typer.Exit(code=1)
+
+
+def _print_rewrite_report(report: RewriteReport, usd_per_eur: float) -> None:
+    typer.echo(f"rewrite {report.rewrite_id} for {report.repo} @ {report.commit[:12]}")
+    for number, r in enumerate(report.rounds, 1):
+        labels = ", ".join(f"{count} {name}" for name, count in sorted(r.labels.items()))
+        typer.echo(
+            f"  round {number}: {r.sent} sent, {r.fixed} fixed ({labels or 'no new labels'}), "
+            f"{r.dropped} dropped, {r.rejected} failed the checks, {r.missing} without an answer, "
+            f"{r.unverified} unverified"
+        )
+    total = sum(report.after.values())
+    for name, counts in (
+        ("first check", report.first),
+        ("before this run", report.before),
+        ("now", report.after),
+    ):
+        false = counts["contradicted"]
+        typer.echo(f"  contradicted, {name}: {false} of {total} ({false / total:.1%})")
+    for error in report.errors[:5]:
+        typer.echo(f"  failed: {error}")
+    typer.echo(
+        f"  {len(report.records)} calls, ${report.cost_usd:.4f} "
+        f"(EUR {to_eur(report.cost_usd, usd_per_eur):.4f})"
+    )
+
+
 calibration_app = typer.Typer(
     help="Calibrate the verifier against the owner's labels (spec: docs/specs/m3-verify.md).",
     no_args_is_help=True,
 )
 app.add_typer(calibration_app, name="calibration")
-
-
-def _views_for(engine: Engine, items: Sequence[Item]) -> dict[str, RepoView]:
-    views: dict[str, RepoView] = {}
-    for item in items:
-        if item.repo not in views:
-            views[item.repo] = load_repo_view(engine, item.repo)
-        if views[item.repo].commit != item.commit:
-            raise CalibrationError(
-                f"{item.id} is from {item.repo} @ {item.commit[:12]}, but the index has "
-                f"{views[item.repo].commit[:12]}"
-            )
-    return views
 
 
 def _repos_with_pages(engine: Engine) -> list[str]:
@@ -482,10 +565,20 @@ def calibration_build(
     effort: Annotated[
         Effort, typer.Option("--effort", help="Effort of the `cheap` model that alters claims")
     ] = Effort.MEDIUM,
+    which: Annotated[
+        SetName, typer.Option("--set", help="Which calibration set (spec: m5-evals, scope 3)")
+    ] = SetName.MAIN,
 ) -> None:
-    """Sample the claims the owner will label, and make some of them false in one detail."""
+    """Sample the claims the owner will label, and make some of them false in one detail.
+
+    `--set natural` draws unaltered claims by the verifier's label; `--set miscited` cites true
+    claims against the wrong lines. Neither calls a model.
+    """
     settings = get_settings()
     engine = get_engine(settings)
+    if which is not SetName.MAIN:
+        _build_extra_set(engine, which, repos, seed)
+        return
     if SET_PATH.exists():
         typer.echo(
             f"build failed: {SET_PATH} exists; the labels refer to its ids, so delete it "
@@ -531,25 +624,67 @@ def calibration_build(
     )
 
 
-@calibration_app.command("label")
-def calibration_label() -> None:
-    """Label the calibration set, one claim at a time; resumes where you stopped."""
-    engine = get_engine(get_settings())
+def _build_extra_set(engine: Engine, which: SetName, repos: list[str] | None, seed: int) -> None:
+    path = NATURAL_SET if which is SetName.NATURAL else MISCITED_SET
+    if path.exists():
+        typer.echo(
+            f"build failed: {path} exists; the labels refer to its ids, so delete it "
+            "yourself to build a new set",
+            err=True,
+        )
+        raise typer.Exit(code=1)
     try:
         require_schema(engine)
-        items = read_items(SET_PATH)
-        views = _views_for(engine, items)
+        store = DbVerifyStore(engine)
+        sources = []
+        for name in repos or _repos_with_pages(engine):
+            view = load_repo_view(engine, name)
+            if which is SetName.NATURAL and store.rewritten_claims(view.repo_id):
+                raise CalibrationError(
+                    f"{view.name} has rewritten sentences, so the writer's first drafts are gone: "
+                    "build this set right after `warden write` and `warden verify`"
+                )
+            sources.append(LabelledSource(view, store.labelled_claims(view.repo_id)))
+        used = read_items(SET_PATH)
+        if which is SetName.NATURAL:
+            items, verdicts = build_natural(sources, used, seed=seed)
+            write_verdicts(NATURAL_VERDICTS, verdicts)
+        else:
+            if NATURAL_SET.exists():
+                used = [*used, *read_items(NATURAL_SET)]
+            items = build_miscited(sources, used, seed=seed)
+    except (SearchError, SchemaMissingError, CalibrationError) as exc:
+        typer.echo(f"build failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    write_items(path, items)
+    typer.echo(f"{len(items)} items from {len(sources)} repositories (seed {seed}) in {path}")
+
+
+@calibration_app.command("label")
+def calibration_label(
+    which: Annotated[
+        SetName, typer.Option("--set", help="Which calibration set (spec: m5-evals, scope 3)")
+    ] = SetName.MAIN,
+) -> None:
+    """Label the calibration set, one claim at a time; resumes where you stopped."""
+    engine = get_engine(get_settings())
+    if which is SetName.MISCITED:
+        typer.echo("label failed: the right label of a miscited claim is known", err=True)
+        raise typer.Exit(code=1)
+    natural = which is SetName.NATURAL
+    set_path, labels_path = (NATURAL_SET, NATURAL_LABELS) if natural else (SET_PATH, LABELS_PATH)
+    try:
+        require_schema(engine)
+        items = read_items(set_path)
+        views = load_views(engine, ((i.repo, i.commit) for i in items))
     except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"label failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
-    if isinstance(sys.stdout, io.TextIOWrapper):
-        # Code and claims may hold characters a Windows code page cannot show: replace them
-        # rather than crash in the middle of a labelling session.
-        sys.stdout.reconfigure(errors="replace")
+    printable_stdout()
     labeller = Labeller(
         items,
         views,
-        LABELS_PATH,
+        labels_path,
         Console(highlight=False),
         read_key=click.getchar,
         read_line=lambda prompt: str(typer.prompt(prompt, default="", show_default=False)),
@@ -557,7 +692,7 @@ def calibration_label() -> None:
     try:
         labeller.run()
     except KeyboardInterrupt:
-        typer.echo(f"\nstopped; every label so far is saved in {LABELS_PATH}")
+        typer.echo(f"\nstopped; every label so far is saved in {labels_path}")
 
 
 @calibration_app.command("run")
@@ -569,21 +704,32 @@ def calibration_run(
     concurrency: Annotated[
         int, typer.Option("--concurrency", min=1, max=8, help="Batches checked at the same time")
     ] = 4,
+    which: Annotated[
+        SetName, typer.Option("--set", help="Which calibration set (spec: m5-evals, scope 3)")
+    ] = SetName.MAIN,
 ) -> None:
     """Verify the calibration set and compare with the owner's labels (kappa, confusion)."""
     settings = get_settings()
     engine = get_engine(settings)
+    if which is SetName.NATURAL:
+        typer.echo(
+            "calibration failed: this set is compared with the labels `warden verify` gave; "
+            "use `warden calibration report --set natural`",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    miscited = which is SetName.MISCITED
     try:
         require_schema(engine)
-        items = read_items(SET_PATH)
+        items = read_items(MISCITED_SET if miscited else SET_PATH)
         labels = read_labels(LABELS_PATH)
-        views = _views_for(engine, items)
+        views = load_views(engine, ((i.repo, i.commit) for i in items))
     except (SearchError, SchemaMissingError, CalibrationError) as exc:
         typer.echo(f"calibration failed: {exc}", err=True)
         raise typer.Exit(code=1) from None
     if alias is VerifierAlias.CHEAP:
         typer.echo(FAMILY_WARNING, err=True)
-    if not labels:
+    if not labels and not miscited:
         typer.echo(f"warning: {LABELS_PATH} has no labels yet; the report will be empty", err=True)
     job_id = uuid.uuid4().hex
 
@@ -592,8 +738,21 @@ def calibration_run(
 
     choice = ModelChoice(alias.value, llm.alias_model(alias.value, settings=settings), effort.value)
     run = run_calibration(items, views, choice=choice, sink=sink, concurrency=concurrency)
+    if miscited:
+        name = f"miscited-{alias.value}-{effort.value}.jsonl"
+        write_verdicts(CALIBRATION_LABELS_DIR / name, run.verdicts)
+        header = (
+            f"`{choice.alias}` (`{choice.model}`), effort `{choice.effort}`, prompt version "
+            f"`{run.prompt_version}`; {len(items)} claims; ${run.cost_usd:.4f}."
+        )
+        text = miscited_markdown(run.verdicts, items, header)
+        MISCITED_REPORT.write_bytes(text.encode("utf-8"))
+        typer.echo(f"{text}\nreport: {MISCITED_REPORT}")
+        if run.missing:
+            raise typer.Exit(code=1)
+        return
     report = CalibrationReport(run, items, labels, stored_labels(engine, items))
-    write_verdicts(CALIBRATION_LABELS_DIR / f"{alias.value}-{effort.value}.jsonl", run)
+    write_verdicts(CALIBRATION_LABELS_DIR / f"{alias.value}-{effort.value}.jsonl", run.verdicts)
     _write_report(report, f"calibration {job_id}", settings)
     if run.missing:
         raise typer.Exit(code=1)
@@ -607,10 +766,19 @@ def calibration_report(
     effort: Annotated[
         Effort, typer.Option("--effort", help="Effort of the saved calibration run")
     ] = Effort.MEDIUM,
+    which: Annotated[
+        SetName, typer.Option("--set", help="Which calibration set (spec: m5-evals, scope 3)")
+    ] = SetName.MAIN,
 ) -> None:
     """Rebuild the report from a run's saved labels, with no model call."""
     settings = get_settings()
     engine = get_engine(settings)
+    if which is SetName.NATURAL:
+        _natural_report(engine)
+        return
+    if which is SetName.MISCITED:
+        typer.echo("report failed: `warden calibration run --set miscited` writes it", err=True)
+        raise typer.Exit(code=1)
     path = CALIBRATION_LABELS_DIR / f"{alias.value}-{effort.value}.jsonl"
     try:
         require_schema(engine)
@@ -622,6 +790,24 @@ def calibration_report(
         raise typer.Exit(code=1) from None
     report = CalibrationReport(run, items, labels, stored_labels(engine, items))
     _write_report(report, f"report from {path}", settings)
+
+
+def _natural_report(engine: Engine) -> None:
+    try:
+        require_schema(engine)
+        items = read_items(NATURAL_SET)
+        labels = read_labels(NATURAL_LABELS)
+        verdicts = read_verdicts(NATURAL_VERDICTS)
+        store = DbVerifyStore(engine)
+        population: Counter[str] = Counter()
+        for name in sorted({item.repo for item in items}):
+            population += store.first_labels(load_repo_view(engine, name).repo_id)
+    except (SearchError, SchemaMissingError, CalibrationError) as exc:
+        typer.echo(f"report failed: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    text = natural_markdown(natural_result(verdicts, labels, population), len(items))
+    NATURAL_REPORT.write_bytes(text.encode("utf-8"))
+    typer.echo(f"{text}\nreport: {NATURAL_REPORT}")
 
 
 def _write_report(report: CalibrationReport, title: str, settings: Settings) -> None:
@@ -636,9 +822,6 @@ def _write_report(report: CalibrationReport, title: str, settings: Settings) -> 
         f"${run.cost_usd:.4f} (EUR {to_eur(run.cost_usd, settings.usd_per_eur):.4f})"
     )
     typer.echo(f"report: {REPORT_PATH}")
-
-
-ASK_EFFORT = Effort(DEFAULT_EFFORT)
 
 
 class AskAlias(StrEnum):
@@ -784,6 +967,8 @@ golden_app = typer.Typer(
     help="The golden questions (spec: docs/specs/m4-ask-mcp.md, scope 9).", no_args_is_help=True
 )
 app.add_typer(golden_app, name="golden")
+app.add_typer(judge_app, name="judge")
+app.add_typer(eval_app, name="eval")
 
 
 @golden_app.command("check")
@@ -883,7 +1068,10 @@ def costs(
             f"{j.efforts:<8} {j.calls:>5} {j.tokens_in:>9} {j.tokens_out:>8} "
             f"{j.cache_read_tokens:>9} {j.cache_write_tokens:>8} {j.cost_usd:>9.4f} {j.live:>5}"
         )
-    typer.echo("  live: pages still published (write) or labels still shown (verify)")
+    typer.echo(
+        "  live: pages still published (write), claims changed (rewrite) or labels still shown "
+        "(verify)"
+    )
 
     def money(usd: float) -> str:
         return f"${usd:.4f} (EUR {to_eur(usd, rate):.4f})"
@@ -892,5 +1080,6 @@ def costs(
         typer.echo(f"  asks: {report.asks} questions, {money(report.ask_usd)}")
     typer.echo(
         f"  published pages: {money(report.live_write_usd)}; "
+        f"rewrites: {money(report.live_rewrite_usd)}; "
         f"current labels: {money(report.live_verify_usd)}; all jobs: {money(report.total_usd)}"
     )

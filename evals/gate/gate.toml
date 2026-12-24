@@ -1,0 +1,32 @@
+# Thresholds of the CI gate, `warden eval gate` (spec: docs/specs/m5-evals.md, scope 6).
+#
+# The gate replays recordings, so a run without a relevant change repeats the values exactly.
+# Rates that may move a little with a harmless change sit just below the recorded value (in the
+# comment); the others allow nothing. After `warden eval record`, compare the values it prints
+# with these. Lower a threshold only in a pull request that says why.
+
+# Search over both repositories, on their answerable golden questions. File recall alone doesn't
+# notice a broken ranking; the recall of exact line ranges does.
+"retrieval.file_recall.python-dotenv" = { at_least = 0.95 }     # 0.971
+"retrieval.evidence_recall.python-dotenv" = { at_least = 0.60 } # 0.622
+"retrieval.file_recall.httpx" = { at_least = 0.83 }             # 0.853
+"retrieval.evidence_recall.httpx" = { at_least = 0.69 }         # 0.714
+
+# One page: written, given a false sentence, verified, rewritten and rendered.
+"page.sentences" = { at_least = 30 }        # 31
+"page.draft_exist" = { at_least = 0.95 }    # 1
+"page.draft_valid" = { at_least = 0.90 }    # 1
+"page.published_exist" = { at_least = 1 }
+"page.confirmed" = { at_least = 0.70 }      # 0.710
+"page.planted_error_caught" = { at_least = 1 }
+"page.contradicted_after_rewriting" = { at_most = 0 }
+"page.false_sentences_shown" = { at_most = 0 }
+
+# Six questions, one of them unanswerable: the tools and the answer check run for real.
+"ask.answered" = { at_least = 1 }
+"ask.refused_unanswerable" = { at_least = 1 }
+"ask.citations_kept" = { at_least = 0.93 }  # 0.957
+"ask.golden_file_cited" = { at_least = 1 }
+
+# Path escapes, unsafe output and fence breaking.
+"guard.cases_passed" = { at_least = 1 }

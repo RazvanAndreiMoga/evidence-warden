@@ -1,14 +1,16 @@
 """Spec A7: the `warden` command line."""
 
 import re
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 from typer.testing import CliRunner
 
 import evidence_warden.cli as cli
-from evidence_warden import llm
+from evidence_warden import cli_evals, llm
 from evidence_warden.agents.pipeline import PageOutcome, WriteReport
 from evidence_warden.agents.planner import PageSpec
 from evidence_warden.agents.structured import RunRecord
@@ -353,6 +355,13 @@ def test_ask_on_an_unindexed_repo_fails_before_any_model_call(
         ["verify", "a/b"],
         ["render", "a/b"],
         ["costs", "a/b"],
+        ["rewrite", "a/b"],
+        ["judge", "build"],
+        ["judge", "label"],
+        ["judge", "compare"],
+        ["eval", "run"],
+        ["eval", "ask"],
+        ["eval", "record"],
         ["calibration", "label"],
         ["calibration", "run"],
         ["calibration", "report"],
@@ -363,7 +372,7 @@ def test_ask_on_an_unindexed_repo_fails_before_any_model_call(
     ids=" ".join,
 )
 def test_an_outdated_database_stops_every_command_with_a_hint(
-    monkeypatch: pytest.MonkeyPatch, command: list[str]
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: list[str]
 ) -> None:
     def outdated(*_: object) -> None:
         raise SchemaMissingError("this code needs 0004: run `make migrate` first")
@@ -371,6 +380,9 @@ def test_an_outdated_database_stops_every_command_with_a_hint(
     monkeypatch.setattr(cli, "get_engine", lambda *_: None)
     monkeypatch.setattr(cli, "require_schema", outdated)
     monkeypatch.setattr(pipeline, "require_schema", outdated)
+    monkeypatch.setattr(cli_evals, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli_evals, "require_schema", outdated)
+    monkeypatch.setattr(cli_evals, "SET_PATH", tmp_path / "judge_set.jsonl")
     for name in ("stream", "complete", "embed"):
         monkeypatch.setattr(llm, name, _no_model_calls)
     monkeypatch.setattr(llm, "alias_model", lambda alias, **_: f"test/{alias}")
@@ -422,3 +434,100 @@ def test_golden_check_reports_a_missing_file_before_the_database(
     text = plain(result.output)
     assert "missing.jsonl does not exist" in text
     assert "golden check failed: 1 problems" in text
+
+
+# ------------------------------------------------------------------------------- M5 (E10)
+
+
+@pytest.mark.parametrize(
+    ("command", "options"),
+    [
+        (["rewrite"], ["--alias", "--effort", "--verifier", "--rounds", "--concurrency"]),
+        (["judge", "build"], ["--seed", "--per-repo", "--effort"]),
+        (["judge", "label"], []),
+        (["judge", "compare"], ["--alias", "--effort", "--concurrency"]),
+        (["eval", "run"], ["--suite", "--concurrency"]),
+        (["eval", "ask"], ["--effort", "--split", "--concurrency"]),
+        (["eval", "gate"], ["no model is called"]),
+        (["eval", "record"], ["about $0.02"]),
+        (["eval", "report"], ["without running anything"]),
+    ],
+)
+def test_m5_commands_have_help(command: list[str], options: list[str]) -> None:
+    result = runner.invoke(cli.app, [*command, "--help"])
+    assert result.exit_code == 0
+    text = " ".join(plain(result.output).split())
+    for option in options:
+        assert option in text
+
+
+class _Labels:
+    """A store whose claims have these labels."""
+
+    counts: ClassVar[Counter[str]] = Counter()
+
+    def __init__(self, *_: object) -> None:
+        pass
+
+    def page_slugs(self, repo_id: int | None) -> list[str]:
+        return ["core"]
+
+    def current_labels(self, repo_id: int | None) -> Counter[str]:
+        return self.counts
+
+
+@pytest.fixture
+def rewrite_labels(monkeypatch: pytest.MonkeyPatch) -> Counter[str]:
+    counts: Counter[str] = Counter()
+    monkeypatch.setattr(_Labels, "counts", counts)
+    monkeypatch.setattr(cli, "get_engine", lambda *_: None)
+    monkeypatch.setattr(cli, "require_schema", lambda *_: None)
+    monkeypatch.setattr(cli, "load_repo_view", lambda *_: SimpleNamespace(name="a/b", repo_id=1))
+    monkeypatch.setattr(cli, "DbVerifyStore", _Labels)
+    monkeypatch.setattr(llm, "alias_model", lambda alias, **_: f"test/{alias}")
+    monkeypatch.setattr(llm, "complete", _no_model_calls)
+    return counts
+
+
+def test_rewrite_with_nothing_contradicted_says_so_and_succeeds(
+    rewrite_labels: Counter[str],
+) -> None:
+    rewrite_labels["confirmed"] = 5
+    result = runner.invoke(cli.app, ["rewrite", "a/b"])
+    assert result.exit_code == 0
+    assert "nothing to rewrite" in plain(result.output)
+
+
+def test_rewrite_needs_every_claim_verified(rewrite_labels: Counter[str]) -> None:
+    rewrite_labels.update(confirmed=5, unverified=2)
+    result = runner.invoke(cli.app, ["rewrite", "a/b"])
+    assert result.exit_code == 1
+    assert "2 claims without a label: run `warden verify` first" in plain(result.output)
+
+
+def test_judge_build_refuses_to_replace_an_existing_set(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    existing = tmp_path / "set.jsonl"
+    existing.write_text("{}\n")
+    monkeypatch.setattr(cli_evals, "SET_PATH", existing)
+    monkeypatch.setattr(cli_evals, "get_engine", _no_model_calls)
+    result = runner.invoke(cli.app, ["judge", "build"])
+    assert result.exit_code == 1
+    assert "delete it yourself" in " ".join(plain(result.output).split())
+    assert existing.read_text() == "{}\n"
+
+
+def test_eval_report_needs_results(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli_evals, "read_results", dict)
+    monkeypatch.setattr(cli_evals, "publish", _no_model_calls)
+    result = runner.invoke(cli.app, ["eval", "report"])
+    assert result.exit_code == 1
+    assert "run `warden eval run` first" in " ".join(plain(result.output).split())
+
+
+def test_judge_compare_refuses_an_unknown_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli_evals, "get_engine", _no_model_calls)
+    result = runner.invoke(cli.app, ["judge", "compare", "--alias", "writer"])
+    assert result.exit_code == 1
+    assert "unknown candidate writer; use judge, judge-alt, judge-ref" in plain(result.output)

@@ -2,8 +2,8 @@
 
 import ast
 import re
+import threading
 from dataclasses import dataclass, field
-from functools import lru_cache
 from pathlib import PurePosixPath
 
 import tree_sitter_python
@@ -53,9 +53,15 @@ class ParsedFile:
         return PurePosixPath(self.path).stem == "__init__"
 
 
-@lru_cache(maxsize=1)
+_local = threading.local()
+
+
 def _parser() -> Parser:
-    return Parser(Language(tree_sitter_python.language()))
+    """One parser per thread: tree-sitter refuses a parser that another thread is using."""
+    parser: Parser | None = getattr(_local, "parser", None)
+    if parser is None:
+        parser = _local.parser = Parser(Language(tree_sitter_python.language()))
+    return parser
 
 
 def module_name(path: str) -> str:

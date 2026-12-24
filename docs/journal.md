@@ -6,6 +6,22 @@ Format: **date: what happened.** Why it happened, and what was done about it.
 
 ---
 
+## 2026-12-23 (M5)
+
+- **The judge answered in prose one time in five.** 15 of 70 grading calls came back as "Correct. Score: 1/1." instead of JSON. OpenRouter serves Qwen from several providers, and Alibaba's endpoint ignores the output schema although it lists the feature. Asking for providers that support every parameter didn't help for that reason; leaving Alibaba out did (20 of 20).
+- **The answer check deleted ordinary words.** "**Empty data:** it returns `False`" became "Empty (link removed) it returns `False`", because `data:` followed by anything counted as a URL. "**Missing file:**" would have gone the same way. A URL now needs what makes it one: a slash after `https:` or `file:`, a comma in `data:`. Bare `www.` addresses, which GitHub turns into links, are now removed too.
+- **Most sentences the verifier rejects are true.** The owner labelled 20 real sentences it had called contradicted and agreed with 5. The 5.1% first-draft error rate is therefore an upper bound; weighted by label, about 1.3% were false. Dropping rejected sentences, as M3 did, would have lost mostly good ones, so rewriting them was the right fix.
+- **More effort didn't buy better Ask answers.** With the new prompt, `low` was correct on 15 of 15 tuning questions, `medium` on 14 and `high` on 15. `high` cost more than twice as much and answered a question it should have refused.
+- **Asking harder for citations made answers worse.** Sonnet 5.5 keeps leaving its opening summary uncited, whatever the prompt says. Repeating the rule next to the question, with an example of the shape, raised fully cited answers only from 4 to 6 of 15, while correct answers fell from 15 to 13. That version was dropped. Uncited paragraphs stay marked for the reader.
+- **Three gates at once broke each other.** They shared one git cache, and git refused the second fetch because of the first one's lock. CI runs one at a time, so only the experiment changed: each run got its own cache.
+- **Reversing the search results made file recall go up.** To see whether the CI gate would notice a broken ranking, both lists of 50 candidates (by embedding and by text) were reversed before they were merged. File recall@10 on httpx rose from 85.3% to 88.2%: with so many candidates, some chunk of the right file nearly always reaches the top 10. Recall of the exact line ranges fell from 71.4% to 49.1%, and on python-dotenv from 62.2% to 14.7%. The gate has a threshold for each, and the results table shows both.
+- **17 of 30 judge calls failed with "the parser is already in use".** tree-sitter's parser was shared by all threads, and grading four answers at a time parsed files in parallel. Each thread now has its own parser, and a test that fails without the fix keeps it that way. `warden serve` was never affected: its tools don't parse anything.
+- **A judge candidate cost $0.** GPT-6.3 Astra is missing from LiteLLM's bundled price map, like Qwen before it. Its prices are now explicit in the proxy's config, and the test that every alias has a price covers it.
+- **The first definition of "unsupported" was too harsh.** One contradicted detail made a whole answer `unsupported`, so a good answer with one wrong side remark got the worst grade. `partly` now covers a contradicted secondary statement. The prompt changed before the owner labelled anything, because the owner labels by the same words.
+- **Saved Ask answers would have outlived a change of the tools.** Their file was named after the prompt only, so new tool descriptions would have been scored with old answers. The name now holds both versions.
+- **A gate metric could be "not a number".** With every recorded answer refused, "cites a golden file" was a mean over nothing. It now counts a refused question as not citing its file. A test that replays invented citations found it.
+- **The Anthropic balance ran out again**, this time in the gate's first recording. `warden eval record` crashed with a traceback of several screens around one useful sentence. It now prints that sentence and leaves the old recordings alone.
+
 ## 2026-12-23 (M4)
 
 - **The MCP SDK's 2.x release renamed the server class.** `mcp` 2.4.1 came out the day M4 started. `FastMCP` is now `mcp.server.mcpserver.MCPServer`, the HTTP app's session manager must run inside the host app's lifespan, and the server speaks protocol 2026-07-28 next to the older handshake versions. Examples written for 1.x don't run; the server was written against the 2.4.1 source.

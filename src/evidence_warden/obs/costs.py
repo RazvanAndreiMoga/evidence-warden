@@ -1,6 +1,6 @@
 """What a repository cost (specs: m2-write scope 8, m3-verify scope 8, m4-ask-mcp scope 4).
 
-Each CLI invocation is a job (`runs.job_id`): a write, a verification or a calibration step; each
+Each CLI invocation is a job (`runs.job_id`): a write, a rewrite, a verification and so on; each
 question to the Ask agent is one too, and they are summed rather than listed.
 Providers bill in USD; reports add euros at the pinned rate `Settings.usd_per_eur`.
 """
@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from sqlalchemy import Engine, func, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from evidence_warden.db.models import Claim, Page, Run
@@ -17,6 +18,8 @@ from evidence_warden.index.search import find_repo
 WRITE_KINDS = frozenset({"plan", "draft", "repair"})
 VERIFY_KINDS = frozenset({"verify"})
 ASK_KINDS = frozenset({"ask"})
+REWRITE_KINDS = frozenset({"rewrite"})
+JUDGE_KINDS = frozenset({"judge"})
 
 
 def to_eur(usd: float, usd_per_eur: float) -> float:
@@ -24,13 +27,18 @@ def to_eur(usd: float, usd_per_eur: float) -> float:
 
 
 def job_kind(run_kinds: set[str]) -> str:
-    """`write`, `verify`, `ask` or `calibration`, from the kinds of the job's runs."""
+    """`write`, `rewrite`, `verify`, `ask`, `judge` or `calibration`, from the kinds of the job's
+    runs. A rewrite verifies its own new sentences, so it is checked before `verify`."""
     if run_kinds & WRITE_KINDS:
         return "write"
+    if run_kinds & REWRITE_KINDS:
+        return "rewrite"
     if run_kinds & VERIFY_KINDS:
         return "verify"
     if run_kinds & ASK_KINDS:
         return "ask"
+    if run_kinds & JUDGE_KINDS:
+        return "judge"
     return "calibration"
 
 
@@ -49,7 +57,8 @@ class JobCost:
     cache_write_tokens: int
     cost_usd: float
     live: int
-    """A write: its pages still published. A verification: the claims whose label it set."""
+    """A write: its pages still published. A verification: the claims whose label it set. A
+    rewrite: the claims it changed."""
 
 
 @dataclass
@@ -57,7 +66,7 @@ class CostReport:
     repo: str
     commit: str
     jobs: list[JobCost] = field(default_factory=list)
-    """Writes, verifications and calibration steps, oldest first."""
+    """Writes, rewrites, verifications, calibration and judge steps, oldest first."""
     asks: int = 0
     """Questions asked (each one a job, summed here instead of listed)."""
     ask_usd: float = 0.0
@@ -76,6 +85,11 @@ class CostReport:
     def live_verify_usd(self) -> float:
         """The verifications that set the labels shown now."""
         return sum(j.cost_usd for j in self.jobs if j.kind == "verify" and j.live)
+
+    @property
+    def live_rewrite_usd(self) -> float:
+        """The rewrites whose sentences are on the pages now, their checks included."""
+        return sum(j.cost_usd for j in self.jobs if j.kind == "rewrite" and j.live)
 
 
 def cost_report(engine: Engine, spec: str) -> CostReport:
@@ -96,6 +110,25 @@ def cost_report(engine: Engine, spec: str) -> CostReport:
                 .join(Page, Claim.page_id == Page.id)
                 .where(Page.repo_id == repo.id, Claim.verify_id.is_not(None))
                 .group_by(Claim.verify_id)
+            )
+        }
+        replaced = (
+            select(
+                Claim.id,
+                func.jsonb_array_elements(Claim.rewrites, type_=JSONB)["rewrite_id"].astext.label(
+                    "job"
+                ),
+            )
+            .join(Page, Claim.page_id == Page.id)
+            .where(Page.repo_id == repo.id)
+            .subquery()
+        )
+        live |= {
+            str(job): int(count)
+            for job, count in session.execute(
+                select(replaced.c.job, func.count(func.distinct(replaced.c.id))).group_by(
+                    replaced.c.job
+                )
             )
         }
         rows = session.execute(

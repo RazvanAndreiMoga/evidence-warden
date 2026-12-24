@@ -142,6 +142,41 @@ def test_links_images_html_and_urls_are_stripped_outside_code() -> None:
     assert "`<b>https://example.com/inline</b>`" in text
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**Empty data:** it returns `False`",
+        "**Missing file:** it returns `False`",
+        "**Plain javascript:** not used",
+        "In a file: the parser reads it",
+        "Two kinds of data: str, bytes",
+    ],
+)
+def test_prose_with_a_colon_is_not_a_url(text: str) -> None:
+    result = check_answer(f"{text} [pkg/core.py:12].", files=FILES, evidence=EVIDENCE, url=url)
+    assert result.markdown.startswith(f"{text}[^1].")
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "http://evil.example/x",
+        "HTTPS://evil.example/x",
+        "www.evil.example/x",
+        "file:///etc/passwd",
+        "ftp://evil.example",
+        "javascript:alert(1",
+        "data:text/html;base64,PHNjcmlwdD4=",
+        "data:,evil",
+    ],
+)
+def test_bare_urls_are_removed(link: str) -> None:
+    result = check_answer(
+        f"Open {link} now [pkg/core.py:12].", files=FILES, evidence=EVIDENCE, url=url
+    )
+    assert result.markdown.startswith("Open (link removed) now[^1].")
+
+
 def test_model_written_footnotes_do_not_count_as_citations() -> None:
     result = check_answer("Trust me[^1].\n\n[^1]: made up", files=FILES, evidence=EVIDENCE, url=url)
     assert result.status == "ungrounded"

@@ -21,6 +21,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -217,6 +218,12 @@ class Claim(Base):
     verifier_alias: Mapped[str | None] = mapped_column(String(16))
     verifier_effort: Mapped[str | None] = mapped_column(String(8))
     verifier_prompt_version: Mapped[str | None] = mapped_column(String(64))
+    rewrites: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=sql_text("'[]'::jsonb")
+    )
+    """Earlier versions of the sentence, oldest first: [{round, text, status, reason, verify_id,
+    rewrite_id}] (m5-evals, scope 1). The first one is the writer's own draft; `rewrite_id` is
+    the `warden rewrite` invocation that replaced the version."""
 
 
 class Plan(Base):
@@ -246,7 +253,7 @@ class Run(Base):
         BigInteger, ForeignKey("pages.id", ondelete="SET NULL"), index=True
     )
     kind: Mapped[str] = mapped_column(String(16))
-    """plan, draft, repair, verify, calibrate, alter or ask (later: judge)."""
+    """plan, draft, repair, verify, rewrite, calibrate, alter, ask or judge."""
     page_slug: Mapped[str | None] = mapped_column(Text)
     model_alias: Mapped[str] = mapped_column(String(16))
     model: Mapped[str] = mapped_column(Text)
@@ -280,7 +287,7 @@ class Ask(Base):
         BigInteger, ForeignKey("repos.id", ondelete="SET NULL"), index=True
     )
     source: Mapped[str] = mapped_column(String(8))
-    """cli or api."""
+    """cli, api or eval."""
     question: Mapped[str] = mapped_column(Text)
     answer: Mapped[str] = mapped_column(Text)
     """The checked answer, in Markdown with footnotes."""
@@ -307,4 +314,26 @@ class Ask(Base):
     cost_usd: Mapped[float] = mapped_column(Float)
     seconds: Mapped[float] = mapped_column(Float)
     first_token_seconds: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------------------------------------------------------------------------------- M5: evals
+# Spec: docs/specs/m5-evals.md. Migration 0005.
+
+
+class EvalResult(Base):
+    """One metric of one eval run, for one repository or for all of them."""
+
+    __tablename__ = "eval_results"
+
+    id: Mapped[int] = _id()
+    run_id: Mapped[str] = mapped_column(String(32), index=True)
+    suite: Mapped[str] = mapped_column(String(16))
+    repo: Mapped[str | None] = mapped_column(Text)
+    """Null for all repositories together."""
+    metric: Mapped[str] = mapped_column(String(48))
+    value: Mapped[float] = mapped_column(Float)
+    ci_low: Mapped[float | None] = mapped_column(Float)
+    ci_high: Mapped[float | None] = mapped_column(Float)
+    n: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

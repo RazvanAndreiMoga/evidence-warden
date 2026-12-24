@@ -8,7 +8,7 @@ calibration report` rebuilds it from a run's saved labels and `runs` rows, with 
 
 import json
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -105,11 +105,11 @@ def stored_labels(engine: Engine, items: Sequence[Item]) -> dict[str, str]:
     return found
 
 
-def write_verdicts(path: Path, run: CalibrationRun) -> None:
+def write_verdicts(path: Path, verdicts: Mapping[str, Verdict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = [
         json.dumps({"item": key, "label": v.label, "reason": v.reason}, ensure_ascii=False)
-        for key, v in sorted(run.verdicts.items())
+        for key, v in sorted(verdicts.items())
     ]
     path.write_bytes(("\n".join(rows) + "\n").encode("utf-8"))
 
