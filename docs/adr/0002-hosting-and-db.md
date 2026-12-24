@@ -58,6 +58,16 @@ Expected AWS cost at demo traffic: about €0–2 a month. Lambda, CloudFront an
   - Per-IP rate limits and maximum tokens apply on top.
   - The AWS budget alarm is the last line, for the infrastructure side.
 
+## Changes in M7 (2026-12-24)
+
+Found while designing the deployment ([m7-ui-deploy](../specs/m7-ui-deploy.md)). The three decisions stay; these details change:
+
+- **CloudFront reaches the API with a secret header, not with Origin Access Control.** Behind OAC, a `POST` to a function URL needs the hash of the body from the client, and MCP clients, which only send `POST`, don't add it. The function URL is therefore public, CloudFront adds a secret header, and the app answers 403 without it. The cost: a stranger who finds the function URL can make it answer 403, which still counts as a (very short) invocation. Reserved concurrency bounds that.
+- **The documentation is served as static files.** They are exported at deploy time. Reading needs neither Lambda nor Neon, which answers the worry about free compute hours below.
+- **No SnapStart.** It supports container images since September 2026, but the snapshot's memory is billed for as long as the version exists, visitors or not. Importing everything takes about 12 s on one CPU, half of it LiteLLM. Instead, the page calls `/api/status` as soon as it opens, so the wait passes while the visitor reads. `AWS_LWA_ASYNC_INIT` lets the start continue past Lambda's 10 s limit for that phase.
+- **No Lambda Web Functions.** AWS's new HTTP functions run Node.js only.
+- **The public site keeps no question text** and sends no traces to Langfuse.
+
 ## Consequences
 
 - The database is not an AWS service. The README and the CV say "AWS (Lambda, CloudFront, S3) + Neon Postgres", which is accurate.
