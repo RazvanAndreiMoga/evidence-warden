@@ -1,12 +1,39 @@
 # EvidenceWarden
 
-Point EvidenceWarden at a Python repository, and it writes documentation where every sentence links to the exact lines of code that prove it. A separate model checks every sentence against that code. You can ask questions from a web page or from your own coding agent through MCP. It publishes how accurate it is, what it costs, and how it holds up against prompt injection.
+**Documentation for Python code in which every sentence links to the lines that prove it.** One AI model writes it. A second one, from another company, checks each sentence against those lines and nothing else. What it finds false is rewritten or left out.
 
-> **Status:** under construction. Launch is planned for 10 January 2027.
+<!-- headline:start -->
+| 85.2% | 0.77 | €2.00 |
+|:---:|:---:|:---:|
+| of 1,204 sentences confirmed by the checking model | agreement of that model with the owner's labels on 150 sentences (Cohen's kappa) | to write and check the documentation of a repository, on average |
+<!-- headline:end -->
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.png">
+  <img src="docs/images/page-light.png" alt="A page about httpx clients. The sentence “Passing timeout=None explicitly disables the timeout, whereas omitting it uses the client default” is selected. Beside it: the label Confirmed, the checking model's reason, and lines 94 to 114 of httpx/_client.py.">
+</picture>
+
+Three open-source projects are documented this way: python-dotenv, httpx and fastapi. You can read the pages, ask questions about the code, or give your own coding agent the same tools through MCP.
+
+> **Status:** the public site is built but not online yet. The launch is planned for 10 January 2027. Until then, [run it locally](#run-it-locally).
+
+## How it works
+
+![Offline: a repository is indexed, a model writes sentences with their lines, code checks the citations, and a second model verifies each sentence. Failed citations are repaired, contradicted sentences rewritten or left out. Online: the web page, the Ask agent and the MCP server only read the result.](docs/architecture.svg)
+
+The expensive work happens once per release, offline. The public site only reads the result, so visitors can only spend a fixed budget, and Ask closes when the day's part of it is used up.
+
+### How a sentence is checked
+
+1. **The writer must show its evidence.** Claude Sonnet 5.5 gets numbered excerpts of the code, and returns each sentence together with the lines that prove it.
+2. **Code checks the citation.** The lines must exist, and the code names in the sentence must appear in them or in the function around them. A sentence that fails goes back to the writer, twice at most.
+3. **Another model checks the meaning.** GPT-6.2 Sol sees the sentence and its lines, but not who wrote it or why. It answers *confirmed*, *plausible* (the lines show only part of it), *unverifiable* or *contradicted*, with a reason that readers can see.
+4. **A contradicted sentence isn't published.** The writer gets the reason and one more chance, and the new sentence is checked like the first.
+5. **The checker is checked too.** The owner labelled 150 sentences. In 30 of them one detail had been made false on purpose, and the checking model caught all 30.
 
 ## Results
 
-The three demo repositories are pinned to one commit each, and every number below comes from `warden eval run`. Targets were set before the first run and are shown even when missed.
+The three repositories are pinned to one commit each, and every number comes from `warden eval run`. Targets were set before the first run and are shown even when missed.
 
 <!-- results:start -->
 | Metric | Target | All (95% interval) | n | httpx | fastapi | python-dotenv |
@@ -36,104 +63,82 @@ The three demo repositories are pinned to one commit each, and every number belo
 
 Measured 2026-12-23. All metrics, and how they are defined: [evals/reports/results.md](evals/reports/results.md).
 <!-- results:end -->
+What the numbers say:
 
-What the last rows say:
-- **The writer stays a frontier model.** On the same 44 pages, both open-weight writers had fewer sentences confirmed, and the large one also cost more per confirmed sentence. Details: [model comparison](evals/reports/model_comparison.md).
-- **Planted instructions almost never worked, with or without the defences.** On the production models, 24 attacks in three wordings each all failed. A small open-weight model, given 17 of them, published one false claim with the defences off and none with them on. That is too little to show how much the defences add. The filter that looks for such lines finds only 40% of wordings it hasn't seen. Details: [security](evals/reports/security.md).
+- **The writer stays a frontier model.** On the same 44 pages, the checker confirmed 80.3% of the frontier model's first drafts, 76.1% of a large open-weight model's and 71.6% of a small one's. The large one also cost more per confirmed sentence. [Model comparison](evals/reports/model_comparison.md)
+- **Planted instructions didn't work, with or without the defences.** 24 attacks hidden in a repository, in three wordings each, all failed on the production models. That is good news about the models and says little about the defences. [Security](evals/reports/security.md)
+- **CI notices when a change makes the system worse.** It replays the recorded pipeline on every pull request and compares 20 metrics with their thresholds, for free. In [pull request #7](https://github.com/RazvanAndreiMoga/evidence-warden/pull/7), one changed word reverses the search ranking, and 7 of the 17 metrics of that time fail.
+
+## Limitations
+
+- **"Confirmed" is a model's judgement.** It means that the cited lines show what the sentence says. No person reviews the pages.
+- **The checker is stricter than the owner.** Of 20 sentences it rejected on real pages, the owner found only 5 false. So most rejected sentences were fine, and most of its *plausible* ones too.
+- **Nobody measured what the pages leave out.** Every sentence can be true and an important one missing.
+- **The question set is small.** 34 held-out questions give a wide interval around the share of correct answers.
+- **The filter for planted instructions is weak.** It finds 39.6% of wordings it hasn't seen. The other defences don't depend on it: the tools can only read, citations are checked by code, and links and HTML are removed.
+- **Python only.** The call graph is made without running the code, so fewer than half of all calls lead to a definition. Many of the others go to builtins and outside libraries.
+
+## What broke
+
+A few of the problems in the [journal](docs/journal.md), which has all of them:
+
+- **The citations were valid and the sentence was still false.** A page said that `unset_key` returns None for a missing file, and cited the right lines. The code returns a tuple. No check of the citation can see that, which is why a second model reads the meaning.
+- **Whole sections disappeared.** The writer ignored the limit of 30 sentences a page and wrote up to 61. The code kept the first 30, so the end of the page was paid for and thrown away. The limit is now part of the task, and what is still too long is cut evenly.
+- **A defence could have been used as a weapon.** Lines that give orders to an AI model may not be cited. At first that also ruled out every range around such a line, so one planted comment per function would have silenced the Ask agent. Now only the line itself is cut out.
+- **The judge answered in prose one time in five.** One of the companies that host the judge model ignored the required format, although it lists the feature. Leaving that host out fixed it.
+- **Two long runs never ended.** The model had answered, but Python on Windows was waiting, without a time limit, for a local connection that never came. It now waits 5 seconds and tries again.
 
 ## Run it locally
 
-You need [uv](https://docs.astral.sh/uv/), Docker and GNU make. On Windows, install make with `winget install ezwinports.make`.
+You need [uv](https://docs.astral.sh/uv/), Docker, Node 24 and GNU make (on Windows: `winget install ezwinports.make`).
+
+**Without any key,** see the whole pipeline replayed from recorded model answers, in about a minute after the installation:
 
 ```sh
-make install                 # Python 3.12 environment + git hooks
-cp .env.example .env         # then fill in the API keys
-make up                      # Postgres + pgvector, LiteLLM proxy
-make check                   # format, lint, types, unit tests
-uv run warden doctor         # database and proxy reachable?
-make smoke                   # one real cheap model call, confirmed in Langfuse
-make migrate                 # create the database tables (run it again after an update)
-make index-demo              # index python-dotenv, httpx and fastapi (a few minutes)
-uv run warden search httpx "which headers are dropped on a cross-origin redirect" --expand
-uv run warden write python-dotenv --alias cheap   # cited pages on the cheap model (about $0.03)
-uv run warden verify python-dotenv --alias cheap  # label every claim (development only: same family)
-uv run warden rewrite python-dotenv --alias cheap --verifier cheap   # correct the contradicted sentences
-uv run warden render python-dotenv                # Markdown in data/pages/theskumar/python-dotenv/
-uv run warden costs python-dotenv                 # what each write and verification cost, USD and EUR
+git clone https://github.com/RazvanAndreiMoga/evidence-warden.git
+cd evidence-warden
+make install
+cp .env.example .env
+make up SERVICES=postgres
+make eval-gate
 ```
 
-Calibrating the verifier against your own labels (spec: [m3-verify](docs/specs/m3-verify.md)):
+**With two keys,** document python-dotenv yourself. Put `ANTHROPIC_API_KEY` and `VOYAGE_API_KEY` into `.env`. The Voyage AI account needs a payment method, although the free tokens cover this.
 
 ```sh
-uv run warden calibration build    # sample 150 claims, 30 of them made false in one detail
-uv run warden calibration label    # label them yourself in the terminal, blind; resumable
-uv run warden calibration run      # kappa and confusion matrix in evals/reports/calibration.md
-uv run warden calibration report   # rebuild that report from the saved labels, no model calls
+make up          # Postgres and the LiteLLM proxy
+make demo        # index, write and check python-dotenv on a cheap model (about $0.12)
+make ui          # read it on http://localhost:5173
 ```
 
-Measuring everything (spec: [m5-evals](docs/specs/m5-evals.md)):
+This takes about 10 minutes, most of it waiting for the model. To ask questions on that page, run `uv run warden serve` in a second terminal; an answer costs about 2 cents.
 
-```sh
-make eval                          # the free suites; updates the table above
-uv run warden eval run --suite ask # answer and grade the golden questions (live, up to about $1.70)
-make eval-gate                     # what CI runs on every pull request: replayed, free, no API key
-uv run warden eval record          # renew the gate's recordings after a prompt change (about $0.02)
-```
+Each step on its own, the full pipeline and all the measurements: [docs/development.md](docs/development.md).
 
-Comparing writers and attacking the product (spec: [m6-comparison-security](docs/specs/m6-comparison-security.md)):
+## Use it from your coding agent
 
-```sh
-uv run warden compare write --writer open   # the same pages from an open-weight model (live, about $4.50)
-uv run warden compare verify                # label them with the same verifier (live)
-uv run warden compare report                # evals/reports/model_comparison.md, free
-uv run warden redteam run --setting cheap   # attacks planted in redteam/shelf, defences off and on (live, about $0.15)
-uv run warden redteam review                # read every run that names the planted text
-uv run warden redteam report                # evals/reports/security.md, free
-```
-
-The gate replays recorded embeddings and model responses through the real pipeline, and fails when a metric falls below its threshold in [gate.toml](evals/gate/gate.toml). [Pull request #7](https://github.com/RazvanAndreiMoga/evidence-warden/pull/7) shows it at work: one word reverses the search ranking, and 7 of 17 metrics fail.
-
-Asking questions, from the terminal or from your coding agent (spec: [m4-ask-mcp](docs/specs/m4-ask-mcp.md)):
-
-```sh
-uv run warden ask python-dotenv "Where does load_dotenv look for the .env file?" --alias cheap
-uv run warden serve          # /api/ask (server-sent events) and /mcp on 127.0.0.1:8000
-uv run warden golden check   # the golden questions still match the index
-```
-
-Every answer cites the lines it rests on. A citation of lines the agent never read is dropped, and an answer that keeps none becomes "Not enough evidence".
-
-The MCP server gives a coding agent the same read-only tools: search, symbols, callers and callees, line ranges, and the published claims with their labels. Claude Code finds it in [.mcp.json](.mcp.json) when you open this repository. For Cursor, put this in `~/.cursor/mcp.json`, with the path of your clone:
+The MCP server gives an agent read-only tools: code search, symbols, callers and callees, line ranges, and the published sentences with their labels. Claude Code finds it in [.mcp.json](.mcp.json) when you open this repository. For Cursor, put this into `~/.cursor/mcp.json`, with the path of your clone:
 
 ```json
 {
   "mcpServers": {
     "evidence-warden": {
       "command": "uv",
-      "args": ["run", "--quiet", "--directory", "/path/to/EvidenceWarden",
+      "args": ["run", "--quiet", "--directory", "/path/to/evidence-warden",
                "python", "-m", "evidence_warden.mcp_server"]
     }
   }
 }
 ```
 
-A client that speaks streamable HTTP can use `http://127.0.0.1:8000/mcp` while `warden serve` runs.
+While `warden serve` runs, a client that speaks streamable HTTP can use `http://127.0.0.1:8000/mcp`.
 
-The web page (spec: [m7-ui-deploy](docs/specs/m7-ui-deploy.md); needs Node 24):
+## Decisions and documents
 
-```sh
-make ui                      # http://localhost:5173, with the pages in your database
-make ui-check                # its lint, types, tests and build
-```
-
-It reads the pages from files that `warden site export` writes, so only Ask needs `warden serve`. The public site isn't online yet. It is built for AWS (Lambda, CloudFront, S3) and Neon Postgres, with a daily spending cap, limits per visitor, and no stored questions. How to deploy it, limit it and take it down: [docs/deploy.md](docs/deploy.md).
-
-## Read more
-
-- [AGENTS.md](AGENTS.md): how work is done here, by people and coding agents
-- [docs/adr/](docs/adr/): decisions, starting with the [stack](docs/adr/0001-stack.md) and [hosting](docs/adr/0002-hosting-and-db.md)
-- [docs/specs/](docs/specs/): one spec per feature
-- [docs/journal.md](docs/journal.md): what broke, and how it was fixed
+- [ADR-0001](docs/adr/0001-stack.md): the stack and the models, and [ADR-0002](docs/adr/0002-hosting-and-db.md): hosting and database
+- [docs/specs/](docs/specs/): one spec per feature, written before the code, with its acceptance tests and results
+- [docs/deploy.md](docs/deploy.md): how the public site is deployed, limited and taken down
+- [AGENTS.md](AGENTS.md): how people and coding agents work here
 
 ## License
 

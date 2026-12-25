@@ -8,6 +8,8 @@ from evidence_warden.evals.asks import EvalError
 from evidence_warden.evals.results import (
     CATALOGUE,
     END,
+    HEADLINE_END,
+    HEADLINE_START,
     README,
     RESULTS_JSON,
     RESULTS_MD,
@@ -16,6 +18,7 @@ from evidence_warden.evals.results import (
     Metric,
     Results,
     SuiteResult,
+    headline_block,
     merge,
     publish,
     read_results,
@@ -92,20 +95,34 @@ def test_numbers_are_shown_without_flattering_rounding(value: float, unit: str, 
     assert show(value, unit) == text  # type: ignore[arg-type]
 
 
-def test_only_the_block_between_the_markers_changes() -> None:
-    text = f"# Title\n\n{START}\nold\n{END}\n\nmore\n"
+def test_the_headline_shows_only_numbers_that_exist() -> None:
+    claims = SuiteResult([Metric("claims", "confirmed", None, 0.85, 1204, 0.8, 0.9)])
+    block = headline_block({"claims": claims})
+    assert block.splitlines() == [
+        "| 85% |",
+        "|:---:|",
+        "| of 1,204 sentences confirmed by the checking model |",
+    ]
+    assert headline_block(RESULTS) == ""
+
+
+def test_only_the_blocks_between_the_markers_change() -> None:
+    top = f"{HEADLINE_START}\nold\n{HEADLINE_END}\n\n"
+    text = f"# Title\n\n{top}{START}\nold\n{END}\n\nmore\n"
     new = update_readme(text, RESULTS)
-    assert new.startswith(f"# Title\n\n{START}\n| Metric |")
+    assert new.startswith(f"# Title\n\n{HEADLINE_START}\n\n{HEADLINE_END}\n\n{START}\n| Metric |")
     assert new.endswith(f"{END}\n\nmore\n")
     assert "old" not in new
     assert update_readme(new, RESULTS) == new
     with pytest.raises(EvalError, match="no <!-- results:start -->"):
         update_readme("# Title\n", RESULTS)
+    with pytest.raises(EvalError, match="no <!-- headline:start -->"):
+        update_readme(f"{START}\n{END}\n", RESULTS)
 
 
 def test_publishing_writes_all_three_files(tmp_path: Path) -> None:
     readme = tmp_path / "README.md"
-    readme.write_bytes(f"{START}\n{END}\n".encode())
+    readme.write_bytes(f"{HEADLINE_START}\n{HEADLINE_END}\n{START}\n{END}\n".encode())
     publish(RESULTS, json_path=tmp_path / "r.json", md_path=tmp_path / "r.md", readme=readme)
     assert read_results(tmp_path / "r.json") == RESULTS
     assert (tmp_path / "r.md").read_text(encoding="utf-8") == results_markdown(RESULTS)

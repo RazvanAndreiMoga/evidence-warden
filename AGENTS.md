@@ -13,6 +13,7 @@ Rules for coding agents (and humans) working on EvidenceWarden. EvidenceWarden w
 | `make test-integration` | Tests that need the Compose services (never live models) |
 | `make smoke` | One real `cheap` model call, confirmed in Langfuse (costs a fraction of a cent) |
 | `make migrate` | Create or update the database tables (Alembic) |
+| `make demo` | Document python-dotenv on the cheap model, from code to checked pages (about 12 cents) |
 | `make index-demo` | Index the three demo repositories at their pinned commits (`evals/repos.toml`) |
 | `make eval` | Run the free eval suites on the local database and update `evals/reports/results.*` and the README table |
 | `make eval-gate` | The CI gate: replay the recorded pipeline against `evals/gate/gate.toml` (free, no model calls) |
@@ -28,7 +29,9 @@ Add a dependency with `uv add <pkg>` (or `uv add --dev <pkg>`), never by editing
 src/evidence_warden/  the package: cli.py, cli_evals.py (`warden judge`, `warden eval`),
                       cli_compare.py (`warden compare`), cli_redteam.py (`warden redteam`),
                       cli_site.py (`warden site`), config.py,
-                      llm.py (the only module that calls models),
+                      llm.py (the only module that calls models; LiteLLM is imported inside its
+                      functions, because loading it is slow), socketpairs.py (a time limit that
+                      Python lacks on Windows),
                       render.py (Markdown pages), golden.py (golden questions and their checks)
   db/                 SQLAlchemy models and Alembic migrations
   index/              fetch, files, redact, parse, graph, chunk, embed, store, search, pipeline
@@ -62,6 +65,7 @@ ui/                   the web page (React, Vite, TypeScript); its tests are next
 redteam/shelf/        the small package that the attacks are planted in; its own tests, not ours
 infra/                docker-compose.yml, litellm/config.yaml (model aliases), and the public site:
                       Dockerfile, template.yaml (SAM), bootstrap.yaml (roles), deploy.sh
+docs/development.md   every step and measurement on its own; the README has only the quick start
 docs/deploy.md        how the public site is deployed, limited, tested and taken down
 docs/specs/           one spec per feature, written before the code
 docs/adr/             architecture decisions

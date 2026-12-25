@@ -23,6 +23,8 @@ RESULTS_MD = Path("evals/reports/results.md")
 README = Path("README.md")
 START = "<!-- results:start -->"
 END = "<!-- results:end -->"
+HEADLINE_START = "<!-- headline:start -->"
+HEADLINE_END = "<!-- headline:end -->"
 
 Unit = Literal["share", "score", "eur", "seconds"]
 
@@ -226,6 +228,18 @@ CATALOGUE: tuple[Spec, ...] = (
 )
 
 
+HEADLINES = (
+    ("claims", "confirmed", "of {n} sentences confirmed by the checking model"),
+    (
+        "calibration",
+        "verifier_kappa",
+        "agreement of that model with the owner's labels on {n} sentences (Cohen's kappa)",
+    ),
+    ("cost", "eur_per_repo", "to write and check the documentation of a repository, on average"),
+)
+"""The three numbers at the top of the README."""
+
+
 def share(suite: str, name: str, values: Mapping[str, Sequence[float]]) -> list[Metric]:
     """The mean per repository and over all values together, each with its interval."""
     pooled = [v for repo in values.values() for v in repo]
@@ -422,12 +436,29 @@ def readme_block(results: Results) -> str:
     return "\n".join(out)
 
 
+def headline_block(results: Results) -> str:
+    """The numbers of HEADLINES, large, each with one line that says what it is."""
+    units = {(s.suite, s.name): s.unit for s in CATALOGUE}
+    found = {(m.suite, m.name): m for r in results.values() for m in r.metrics if m.repo is None}
+    shown = [(found[s, n], units[s, n], text) for s, n, text in HEADLINES if (s, n) in found]
+    if not shown:
+        return ""
+    values = [show(metric.value, unit) for metric, unit, _ in shown]
+    texts = [text.format(n=f"{metric.n:,}") for metric, _, text in shown]
+    return "\n".join([_row(values), "|" + ":---:|" * len(shown), _row(texts)])
+
+
 def update_readme(text: str, results: Results) -> str:
-    before, start, rest = text.partition(START)
-    _, end, after = rest.partition(END)
-    if not start or not end:
-        raise EvalError(f"README.md has no {START} … {END} block")
-    return f"{before}{START}\n{readme_block(results)}\n{END}{after}"
+    text = _replace(text, START, END, readme_block(results))
+    return _replace(text, HEADLINE_START, HEADLINE_END, headline_block(results))
+
+
+def _replace(text: str, start: str, end: str, block: str) -> str:
+    before, found_start, rest = text.partition(start)
+    _, found_end, after = rest.partition(end)
+    if not found_start or not found_end:
+        raise EvalError(f"README.md has no {start} … {end} block")
+    return f"{before}{start}\n{block}\n{end}{after}"
 
 
 def publish(
