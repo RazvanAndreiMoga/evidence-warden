@@ -7,7 +7,7 @@ COMPOSE := docker compose -f infra/docker-compose.yml --env-file $(ENV_FILE)
 
 .DEFAULT_GOAL := help
 .PHONY: help install fmt lint typecheck test check up down logs test-integration smoke migrate \
-	index-demo search-smoke eval eval-gate ui ui-check
+	demo index-demo search-smoke eval eval-gate ui ui-check
 
 help: ## List the targets
 	@uv run python -c "import re; [print(f'  {m[0]:<18} {m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile', encoding='utf-8').read(), re.M)]"
@@ -49,6 +49,12 @@ smoke: ## One real `cheap` call through LiteLLM, confirmed in Langfuse
 
 migrate: ## Create or update the database tables
 	uv run warden migrate
+
+demo: ## python-dotenv from code to checked pages, on the cheap model (about 12 cents, needs two keys)
+	uv run warden migrate
+	uv run warden index theskumar/python-dotenv
+	uv run warden write python-dotenv --alias cheap --concurrency 6
+	uv run warden verify python-dotenv --alias cheap
 
 index-demo: ## Index the three demo repositories at their pinned commits (evals/repos.toml)
 	uv run warden index theskumar/python-dotenv

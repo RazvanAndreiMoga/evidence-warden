@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 950 566" role="img" aria-labelledby="title desc">
+  <title id="title">How EvidenceWarden works</title>
+  <desc id="desc">Offline, a repository is indexed, a model writes sentences with the lines that prove them, code checks the citations, and a model of another family verifies each sentence. Failed citations are repaired, and contradicted sentences are rewritten or left out. The results are stored in Postgres. Online, the web page, the Ask agent and the MCP server only read them.</desc>
+  <style>
+    svg { --bg: #ffffff; --ink: #14171c; --soft: #535a65; --line: #c3c8d0; --box: #f3f4f6; --mark: #ffe14a; --mark-ink: #14171c }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg: #121417; --ink: #eceef1; --soft: #a9b0bb; --line: #4a515c; --box: #1b1e23 }
+    }
+    text { font: 14.5px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--ink) }
+    .side { font-weight: 700; font-size: 19px }
+    .name { font-weight: 700; font-size: 17px }
+    .note { fill: var(--soft) }
+    .on-mark { fill: var(--mark-ink) }
+    .box { fill: var(--box); stroke: var(--line) }
+    .mark { fill: var(--mark) }
+    .flow { fill: none; stroke: var(--soft); stroke-width: 1.75 }
+    .tip { fill: var(--soft) }
+  </style>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path class="tip" d="M0 0 10 5 0 10z"/>
+    </marker>
+  </defs>
+  <rect x=".5" y=".5" width="949" height="565" rx="12" fill="var(--bg)" stroke="var(--line)"/>
+
+  <text class="side" x="32" y="50">Offline, once per release</text>
+
+  <!-- the ways back to the writer -->
+  <path class="flow" d="M823 116V42H338V112" marker-end="url(#tip)"/>
+  <text class="note" x="580" y="34" text-anchor="middle">contradicted: rewritten, or left out</text>
+  <path class="flow" d="M591 116V82H386V112" marker-end="url(#tip)"/>
+  <text class="note" x="488" y="74" text-anchor="middle">fails: repaired, twice at most</text>
+
+  <!-- the pipeline -->
+  <rect class="box" x="32" y="116" width="190" height="108" rx="8"/>
+  <text class="name" x="46" y="143">Index</text>
+  <text x="46" y="168">Symbols, call graph,</text>
+  <text x="46" y="188">chunks and embeddings</text>
+  <text x="46" y="208">of one commit</text>
+
+  <rect class="box" x="264" y="116" width="190" height="108" rx="8"/>
+  <text class="name" x="278" y="143">Write</text>
+  <text x="278" y="168">A model drafts each</text>
+  <text x="278" y="188">sentence with the lines</text>
+  <text x="278" y="208">that prove it</text>
+
+  <rect class="box" x="496" y="116" width="190" height="108" rx="8"/>
+  <text class="name" x="510" y="143">Check citations</text>
+  <text x="510" y="168">Code, not a model: do</text>
+  <text x="510" y="188">the lines exist and hold</text>
+  <text x="510" y="208">what is named?</text>
+
+  <rect class="mark" x="728" y="116" width="190" height="108" rx="8"/>
+  <text class="name on-mark" x="742" y="143">Verify</text>
+  <text class="on-mark" x="742" y="168">A model of another</text>
+  <text class="on-mark" x="742" y="188">family sees only the</text>
+  <text class="on-mark" x="742" y="208">sentence and its lines</text>
+
+  <path class="flow" d="M222 170H260" marker-end="url(#tip)"/>
+  <path class="flow" d="M454 170H492" marker-end="url(#tip)"/>
+  <path class="flow" d="M686 170H724" marker-end="url(#tip)"/>
+
+  <!-- the store -->
+  <path class="flow" d="M127 224V304H260" marker-end="url(#tip)"/>
+  <text class="note" x="137" y="294">code</text>
+  <path class="flow" d="M823 224V304H690" marker-end="url(#tip)"/>
+  <text class="note" x="813" y="294" text-anchor="end">labels</text>
+  <rect class="box" x="264" y="270" width="422" height="68" rx="8"/>
+  <text class="name" x="475" y="298" text-anchor="middle">Postgres + pgvector</text>
+  <text x="475" y="321" text-anchor="middle">the code, its call graph, and sentences with labels</text>
+
+  <!-- online -->
+  <text class="side" x="32" y="392">Online, read-only</text>
+  <path class="flow" d="M475 338V426" marker-end="url(#tip)"/>
+  <path class="flow" d="M475 368H784V426" marker-end="url(#tip)"/>
+  <path class="flow" d="M264 320H220V426" marker-end="url(#tip)"/>
+  <text class="note" x="230" y="412">exported as files</text>
+  <text class="note" x="485" y="412">searches</text>
+  <text class="note" x="794" y="412">searches</text>
+
+  <rect class="box" x="32" y="430" width="268" height="104" rx="8"/>
+  <text class="name" x="46" y="457">Web page</text>
+  <text x="46" y="482">Select a sentence, see its lines.</text>
+  <text x="46" y="502">Static files: reading works while</text>
+  <text x="46" y="522">everything else sleeps</text>
+
+  <rect class="box" x="341" y="430" width="268" height="104" rx="8"/>
+  <text class="name" x="355" y="457">Ask</text>
+  <text x="355" y="482">An agent reads the code, then</text>
+  <text x="355" y="502">answers with checked citations,</text>
+  <text x="355" y="522">under a daily spending cap</text>
+
+  <rect class="box" x="650" y="430" width="268" height="104" rx="8"/>
+  <text class="name" x="664" y="457">MCP server</text>
+  <text x="664" y="482">The same read-only tools for</text>
+  <text x="664" y="502">Claude Code, Cursor and other</text>
+  <text x="664" y="522">coding agents</text>
+</svg>

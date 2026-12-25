@@ -6,6 +6,18 @@ Format: **date: what happened.** Why it happened, and what was done about it.
 
 ---
 
+## 2026-12-25 (M8)
+
+- **On Windows, a file with an emoji was never searched for secrets.** The search must happen before anything is stored or sent to the embedding model. detect-secrets opens files in the system's encoding, which on Windows is a code page. A file it can't decode counts as binary and is skipped without a word, secrets included. Linux and macOS use UTF-8, CI ran only on Linux, and the earlier test in a fresh clone had Python's UTF-8 mode on. The quick start in a plain PowerShell found it: 4 texts of httpx didn't match the recordings, because their example passwords were still there. The files are now read as UTF-8 everywhere, a file that can't be read stops the run, and CI replays the pipeline on Windows and macOS too.
+- **Nobody on a Mac could have followed the quick start.** It read `make demo  # index, write and check (about $0.12)`. zsh, the default shell there, doesn't take a pasted `#` as a comment: it answered "number expected" and ran nothing. The README had been tested in a fresh clone, but only on Windows. Explanations now stand next to the commands, and a test looks for comments behind them.
+- **Two systems couldn't install the packages.** cryptography stopped making builds for Intel Macs with version 49, so `uv sync` tried to compile it. The lock now has version 48 for those Macs alone. On Windows on ARM, uv has preferred ARM Python since version 0.13, and psycopg and others have no build for that, so the guide says how to choose x64 Python. A test checks the lock for every supported system.
+- **`localhost` again.** The database address had been fixed in M7, but not the model proxy's: each new connection cost two seconds on Windows. A test looks for it now.
+
+- **The quick start was followed literally in a fresh clone, and the README was wrong about it.** Writing python-dotenv on the cheap model cost $0.08, not "about $0.03", and took over 5 minutes, because `write` runs two pages at a time by default. Everything worked with two keys. The cost and the time in the README are now the measured ones, and `make demo` writes six pages at a time.
+- **Voyage AI without a payment method would have failed, not slowed down.** Our batches of 96 texts hold about 15,000 tokens, more than such an account may send in a minute, so no retry could succeed. The README asks for a payment method; the free tokens still cover it.
+- **Every command took 17 seconds to start, even `warden migrate`.** Loading LiteLLM is most of that on Windows. The gateway now imports it when a model is called, and the other commands start in 5 seconds.
+- **The Windows hang of M6 has a time limit now, but not an explanation.** A saved stack shows the place: LiteLLM starts an event loop for its logging after every *streamed* answer (not every call, as the M6 entry says), and Python's stand-in for `socketpair()` on Windows waits for a local connection without a limit. 9,000 connections in a row went through in a test, so the loss itself can't be reproduced. The gateway now replaces that function: 5 seconds, then a new pair.
+
 ## 2026-12-24 (M7)
 
 - **The deploy role would have refused every deployment.** Its trust names the exact identity in GitHub's sign-in token: `repo:owner/name:environment:production`, as nearly every guide has it. Since July 2026, new repositories get their numeric ids in it (`repo:owner@id/name@id:…`), so that nobody can take over a freed name. This repository is four days old. Found before the first deployment by asking GitHub's API for this repository's own format.

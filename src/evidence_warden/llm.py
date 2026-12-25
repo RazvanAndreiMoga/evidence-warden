@@ -5,7 +5,12 @@ to models (ADR-0001). In development every call goes through the LiteLLM proxy, 
 provider keys and sends traces to Langfuse. On the live site (`MODEL_MODE=sdk`) LiteLLM runs in
 this process, with the same config file, only the aliases the site needs, and no tracing
 (ADR-0002).
+
+LiteLLM is imported by the functions that need it: loading it takes most of a command's start, and
+many commands call no model.
 """
+
+from __future__ import annotations
 
 import os
 import re
@@ -15,18 +20,22 @@ from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 # Prices come from the price map bundled with the pinned LiteLLM version, not one downloaded at
 # import time, so costs are reproducible (ADR-0001, rule 2). Must be set before importing litellm.
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
 import httpx
-import litellm
 import yaml
-from litellm import exceptions as provider_errors
 
+from evidence_warden import socketpairs
 from evidence_warden.config import Settings, get_settings
+
+if TYPE_CHECKING:
+    import litellm
+
+socketpairs.install()  # LiteLLM starts an event loop on every streamed call
 
 
 class Alias(StrEnum):
@@ -77,6 +86,8 @@ def complete(
     """
     if params.get("stream"):
         raise ValueError("complete() does not stream; use stream()")
+    import litellm
+
     response = _send(_request(alias, messages, trace_id, settings, params), settings)
     if not isinstance(response, litellm.ModelResponse):
         raise TypeError(f"expected a ModelResponse, got {type(response).__name__}")
@@ -121,6 +132,8 @@ def collect(chunks: Iterable[Any], messages: Sequence[Mapping[str, Any]]) -> Col
     received = list(chunks)
     if not received:
         raise ValueError("the stream returned no chunks")
+    import litellm
+
     built = litellm.stream_chunk_builder(received, messages=[dict(m) for m in messages])
     if not isinstance(built, litellm.ModelResponse):
         raise TypeError(f"expected a ModelResponse, got {type(built).__name__}")
@@ -187,6 +200,8 @@ def _send(request: dict[str, Any], settings: Settings | None) -> Any:
     settings = settings or get_settings()
     if settings.model_mode == "sdk":
         return _router(settings.litellm_config).completion(**request)
+    import litellm
+
     return litellm.completion(**request)
 
 
@@ -207,6 +222,8 @@ def _live_config(path: str) -> dict[str, Any]:
 
 @lru_cache(maxsize=2)
 def _router(path: str) -> litellm.Router:
+    import litellm
+
     router = litellm.Router(**_live_config(path), num_retries=LIVE_RETRIES, timeout=LIVE_TIMEOUT)
     entry: Any
     for entry in router.registry().all():
@@ -254,15 +271,6 @@ class Embeddings:
     tokens: int
 
 
-_TRANSIENT = (
-    provider_errors.RateLimitError,
-    provider_errors.APIConnectionError,
-    provider_errors.InternalServerError,
-    provider_errors.ServiceUnavailableError,
-    provider_errors.Timeout,
-)
-
-
 def embed(
     texts: Sequence[str], *, input_type: InputType, settings: Settings | None = None
 ) -> Embeddings:
@@ -275,6 +283,9 @@ def embed(
         raise ValueError(f"input_type must be 'document' or 'query', got {input_type!r}")
     if not texts:
         return Embeddings([], 0)
+    import litellm
+    from litellm import exceptions as errors
+
     settings = settings or get_settings()
     try:
         if settings.model_mode == "sdk":
@@ -289,7 +300,13 @@ def embed(
                 api_base=settings.litellm_proxy_url,
                 api_key=settings.litellm_master_key.get_secret_value(),
             )
-    except _TRANSIENT as exc:
+    except (
+        errors.RateLimitError,
+        errors.APIConnectionError,
+        errors.InternalServerError,
+        errors.ServiceUnavailableError,
+        errors.Timeout,
+    ) as exc:
         raise TransientModelError(f"{type(exc).__name__}: {exc}") from exc
     vectors = [list(item["embedding"]) for item in sorted(response.data, key=lambda d: d["index"])]
     if len(vectors) != len(texts):

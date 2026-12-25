@@ -1,5 +1,6 @@
-# The owner's build plan stays local (see AGENTS.md)
+# The owner's build plan (see AGENTS.md) and launch drafts stay local
 PLAN.md
+launch/
 
 # Secrets: .env.example is the committed template
 .env
