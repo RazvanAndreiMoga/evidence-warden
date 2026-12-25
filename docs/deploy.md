@@ -2,7 +2,7 @@
 
 What runs where, and why: [spec](specs/m7-ui-deploy.md) and [ADR-0002](adr/0002-hosting-and-db.md). In short, CloudFront serves the page and its data from S3, and passes `/api/*` and `/mcp` to one Lambda function, which reads a Neon database. The documentation is written and checked on your own machine; the site only shows it and answers questions.
 
-Run the commands in Git Bash or another POSIX shell, from the repository's root. You need the tools of the [README](../README.md#run-it-locally), Node 24 and AWS CLI 2.32 or newer. In Git Bash, first run `export MSYS_NO_PATHCONV=1`: without it, names like `/evidence-warden/api` turn into Windows paths.
+Run the commands in bash or zsh (on Windows: Git Bash), from the repository's root. You need the tools of the [README](../README.md#run-it-locally), Node 24 and AWS CLI 2.32 or newer. In Git Bash, first run `export MSYS_NO_PATHCONV=1`: without it, names like `/evidence-warden/api` turn into Windows paths.
 
 ## Once
 
@@ -14,10 +14,10 @@ Run the commands in Git Bash or another POSIX shell, from the repository's root.
 
    ```sh
    aws login --profile evidence-warden --region eu-central-1
-   aws sts get-caller-identity --profile evidence-warden   # your new account's number?
+   aws sts get-caller-identity --profile evidence-warden
    ```
 
-   This stores no lasting key. Run it again when the sign-in has expired. The profile must have this name: the scripts refuse any other, so that they can't reach another account by accident.
+   The second command must show your new account's number. The sign-in stores no lasting key. Run it again when the sign-in has expired. The profile must have this name: the scripts refuse any other, so that they can't reach another account by accident.
 
 ### 2. Neon
 
@@ -31,13 +31,18 @@ Create a project with Postgres 16 in **AWS Europe Central 1 (Frankfurt)**. The f
 ### 4. Secrets
 
 ```sh
-cp infra/site.env.example .env.site      # git-ignored; fill in every line
-export AWS_PROFILE=evidence-warden
-uv run --env-file .env.site warden site load --to SITE_DATABASE_URL    # about a minute
-uv run --env-file .env.site warden site secrets                        # into SSM Parameter Store
+cp infra/site.env.example .env.site
 ```
 
-`site load` copies the pages, sentences and code from the local database (`DATABASE_URL` in `.env`), and nothing else. It also creates the database role that the API uses, which can read the content but not change it.
+Fill in every line of `.env.site`, which git ignores. Then:
+
+```sh
+export AWS_PROFILE=evidence-warden
+uv run --env-file .env.site warden site load --to SITE_DATABASE_URL
+uv run --env-file .env.site warden site secrets
+```
+
+`site secrets` puts the keys into AWS's SSM Parameter Store. `site load` takes about a minute. It copies the pages, sentences and code from the local database (`DATABASE_URL` in `.env`), and nothing else. It also creates the database role that the API uses, which can read the content but not change it.
 
 ### 5. The first deployment
 
@@ -87,16 +92,21 @@ set_parameter() {
   aws cloudformation deploy --stack-name evidence-warden --template-file infra/template.yaml \
     --capabilities CAPABILITY_AUTO_EXPAND --parameter-overrides "$@"
 }
-set_parameter DayCapUsd=0      # closes Ask; the documentation and MCP stay open
-set_parameter DayCapUsd=0.7    # opens it again
 ```
+
+`set_parameter DayCapUsd=0` closes Ask, while the documentation and MCP stay open. `set_parameter DayCapUsd=0.7` opens it again.
 
 To stop the API at once, MCP included, while the documentation stays readable:
 
 ```sh
 aws lambda put-function-concurrency --function-name evidence-warden-api \
   --reserved-concurrent-executions 0
-aws lambda delete-function-concurrency --function-name evidence-warden-api   # starts it again
+```
+
+This starts it again:
+
+```sh
+aws lambda delete-function-concurrency --function-name evidence-warden-api
 ```
 
 A new AWS account allows few parallel copies of all functions together. Once that limit is raised to 1,000, set `ReservedConcurrency=3`.

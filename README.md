@@ -90,7 +90,7 @@ A few of the problems in the [journal](docs/journal.md), which has all of them:
 
 ## Run it locally
 
-You need [uv](https://docs.astral.sh/uv/), Docker, Node 24 and GNU make (on Windows: `winget install ezwinports.make`).
+It runs on Windows, macOS and Linux. You need [uv](https://docs.astral.sh/uv/), Docker, Node 24 and GNU make. On Windows, `winget install ezwinports.make` installs make, and the commands work in PowerShell and Git Bash. On macOS, make comes with `xcode-select --install`.
 
 **Without any key,** see the whole pipeline replayed from recorded model answers, in about a minute after the installation:
 
@@ -106,18 +106,18 @@ make eval-gate
 **With two keys,** document python-dotenv yourself. Put `ANTHROPIC_API_KEY` and `VOYAGE_API_KEY` into `.env`. The Voyage AI account needs a payment method, although the free tokens cover this.
 
 ```sh
-make up          # Postgres and the LiteLLM proxy
-make demo        # index, write and check python-dotenv on a cheap model (about $0.12)
-make ui          # read it on http://localhost:5173
+make up
+make demo
+make ui
 ```
 
-This takes about 10 minutes, most of it waiting for the model. To ask questions on that page, run `uv run warden serve` in a second terminal; an answer costs about 2 cents.
+`make up` starts Postgres and the LiteLLM proxy. `make demo` indexes python-dotenv, then writes and checks its pages on a cheap model, for about $0.12. `make ui` shows them on `http://localhost:5173`. This takes about 10 minutes, most of it waiting for the model. To ask questions on that page, run `uv run warden serve` in a second terminal; an answer costs about 2 cents.
 
 Each step on its own, the full pipeline and all the measurements: [docs/development.md](docs/development.md).
 
 ## Use it from your coding agent
 
-The MCP server gives an agent read-only tools: code search, symbols, callers and callees, line ranges, and the published sentences with their labels. Claude Code finds it in [.mcp.json](.mcp.json) when you open this repository. For Cursor, put this into `~/.cursor/mcp.json`, with the path of your clone:
+The MCP server gives an agent read-only tools: code search, symbols, callers and callees, line ranges, and the published sentences with their labels. Claude Code finds it in [.mcp.json](.mcp.json) when you open this repository. For Cursor, put this into `~/.cursor/mcp.json`, with the path of your clone (on Windows too with `/`, as in `C:/code/evidence-warden`):
 
 ```json
 {

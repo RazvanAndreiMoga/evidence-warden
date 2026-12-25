@@ -39,6 +39,16 @@ A stranger understands from the top of the README what EvidenceWarden does and w
 
 Drafts of the website case study, the LinkedIn post and the CV line, for the owner to edit. They stay in `launch/`, which is git-ignored.
 
+### 6. Windows, macOS and Linux
+
+- The quick start, the checks and the pipeline work on all three. **Supported:** Windows on x64, macOS on Apple silicon and on Intel, Linux (glibc) on x64 and arm64. Windows on ARM works with x64 Python, which Windows emulates.
+- **Installing needs no compiler:** every locked package has a ready-made build for every supported system.
+- **Commands in the guides can be pasted** into zsh, bash and PowerShell. zsh, the default on macOS, takes a `#` after a command as an argument, so explanations stand next to the commands and not behind them.
+- **A line of the Makefile is one plain command,** so it needs no POSIX shell. Apple ships GNU make 3.81, so the Makefile uses nothing newer.
+- **Local addresses are `127.0.0.1`.** `localhost` costs about two seconds per connection on Windows.
+- **CI runs the checks on all three systems,** and on macOS also the pipeline, with a native Postgres.
+- The deployment scripts need bash 3.2 or newer: Git Bash on Windows, and what macOS and Linux come with.
+
 **Later, on the live site:** the demo GIF, the video, a screenshot of an MCP client, and the live address in the README.
 
 **Out of scope:** new features, drift checks, a semantic cache.
@@ -59,6 +69,9 @@ Drafts of the website case study, the LinkedIn post and the CV line, for the own
 | L3 | The diagram is a valid, self-contained SVG with a title and a description | `tests/unit/test_readme.py` |
 | L4 | `warden --help` and the commands that call no model start without LiteLLM | `tests/unit/test_cli.py` |
 | L5 | A lost local connection is retried, and after the last attempt reported; the pair works like Python's own | `tests/unit/test_socketpairs.py` |
+| L8 | Every locked package has a build for every supported system | `tests/unit/test_platforms.py` |
+| L9 | The guides' commands can be pasted into any shell; the Makefile needs no POSIX shell; local addresses skip `localhost` | `tests/unit/test_platforms.py` |
+| L10 | The checks pass on Windows, macOS and Linux; the database tests and the replayed pipeline pass on macOS | CI |
 | L6 | The quick start works in a fresh clone within 10 minutes, on two keys | manual, timed |
 | L7 | Somebody who doesn't know the project can say after 30 seconds what it does and why to believe it | manual, by the owner |
 

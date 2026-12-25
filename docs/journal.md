@@ -8,6 +8,10 @@ Format: **date: what happened.** Why it happened, and what was done about it.
 
 ## 2026-12-25 (M8)
 
+- **Nobody on a Mac could have followed the quick start.** It read `make demo  # index, write and check (about $0.12)`. zsh, the default shell there, doesn't take a pasted `#` as a comment: it answered "number expected" and ran nothing. The README had been tested in a fresh clone, but only on Windows. Explanations now stand next to the commands, and a test looks for comments behind them.
+- **Two systems couldn't install the packages.** cryptography stopped making builds for Intel Macs with version 49, so `uv sync` tried to compile it. The lock now has version 48 for those Macs alone. On Windows on ARM, uv has preferred ARM Python since version 0.13, and psycopg and others have no build for that, so the guide says how to choose x64 Python. A test checks the lock for every supported system.
+- **`localhost` again.** The database address had been fixed in M7, but not the model proxy's: each new connection cost two seconds on Windows. A test looks for it now.
+
 - **The quick start was followed literally in a fresh clone, and the README was wrong about it.** Writing python-dotenv on the cheap model cost $0.08, not "about $0.03", and took over 5 minutes, because `write` runs two pages at a time by default. Everything worked with two keys. The cost and the time in the README are now the measured ones, and `make demo` writes six pages at a time.
 - **Voyage AI without a payment method would have failed, not slowed down.** Our batches of 96 texts hold about 15,000 tokens, more than such an account may send in a minute, so no retry could succeed. The README asks for a payment method; the free tokens still cover it.
 - **Every command took 17 seconds to start, even `warden migrate`.** Loading LiteLLM is most of that on Windows. The gateway now imports it when a model is called, and the other commands start in 5 seconds.

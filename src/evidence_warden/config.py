@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     database_url: SecretStr = SecretStr(
         "postgresql://warden:warden@127.0.0.1:5432/warden"  # pragma: allowlist secret
     )
-    litellm_proxy_url: str = "http://localhost:4000"
+    litellm_proxy_url: str = "http://127.0.0.1:4000"
     litellm_master_key: SecretStr = SecretStr("sk-change-me")  # pragma: allowlist secret
     langfuse_public_key: str = ""
     langfuse_secret_key: SecretStr = SecretStr("")
