@@ -93,7 +93,7 @@ A few of the problems in the [journal](docs/journal.md), which has all of them:
 
 It runs on Windows, macOS and Linux. You need [uv](https://docs.astral.sh/uv/), Docker, Node 24 and GNU make. On Windows, `winget install ezwinports.make` installs make, and the commands work in PowerShell and Git Bash. On macOS, make comes with `xcode-select --install`.
 
-**Without any key,** see the whole pipeline replayed from recorded model answers, in about a minute after the installation:
+**Without any key,** see the whole pipeline replayed from recorded model answers, in about two minutes after the installation:
 
 ```sh
 git clone https://github.com/RazvanAndreiMoga/evidence-warden.git
@@ -112,7 +112,7 @@ make demo
 make ui
 ```
 
-`make up` starts Postgres and the LiteLLM proxy. `make demo` indexes python-dotenv, then writes and checks its pages on a cheap model, for about $0.12. `make ui` shows them on `http://localhost:5173`. This takes about 10 minutes, most of it waiting for the model. To ask questions on that page, run `uv run warden serve` in a second terminal; an answer costs about 2 cents.
+`make up` starts Postgres and the LiteLLM proxy. `make demo` indexes python-dotenv, then writes and checks its pages on a cheap model, for about $0.12. `make ui` shows them on `http://localhost:5173`. This takes about 6 minutes, most of it waiting for the model, plus the first download of the Docker images. To ask questions on that page, run `uv run warden serve` in a second terminal; an answer costs about 2 cents.
 
 Each step on its own, the full pipeline and all the measurements: [docs/development.md](docs/development.md).
 

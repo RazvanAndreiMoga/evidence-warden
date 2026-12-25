@@ -58,7 +58,7 @@ Drafts of the website case study, the LinkedIn post and the CV line, for the own
 
 - **A number changes in `results.json` but not in the text:** the README test fails and names the number.
 - **A renamed command, target or file:** the README test fails.
-- **A new Voyage AI account without a card:** 3 requests and 10,000 tokens a minute. python-dotenv has 46,000 tokens, so indexing takes about 5 minutes instead of seconds. The README says so.
+- **A new Voyage AI account without a card:** 3 requests and 10,000 tokens a minute, which is less than one of our batches, so indexing can't work. The README asks for a payment method.
 - **The local connection is lost every time:** after the last attempt the call fails with an error that says so. It doesn't wait.
 
 ## Acceptance tests
@@ -79,4 +79,19 @@ Drafts of the website case study, the LinkedIn post and the CV line, for the own
 
 ## Result
 
-Written when the milestone is done.
+The rest is written when the milestone is done.
+
+**L6, 25 December 2026.** The README's commands, one after the other, in a fresh clone on Windows 11: a plain PowerShell without a POSIX shell on the `PATH`, empty uv and npm caches, and the Docker images already there. Because the owner's services run on the same machine, the clone had its own Compose project and ports.
+
+| Command | Time |
+|---|---|
+| `git clone` | 4 s |
+| `make install` | 92 s |
+| `make up SERVICES=postgres` | 6 s |
+| `make eval-gate` | 133 s |
+| `make up` | 42 s |
+| `make demo` | 271 s |
+| `make ui`, until the page answers | 24 s |
+| **All** | **9.5 minutes** |
+
+The model calls cost $0.109: $0.073 for writing 13 pages and $0.035 for checking their 316 sentences.
