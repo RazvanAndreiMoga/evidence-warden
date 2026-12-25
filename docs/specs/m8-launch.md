@@ -46,7 +46,8 @@ Drafts of the website case study, the LinkedIn post and the CV line, for the own
 - **Commands in the guides can be pasted** into zsh, bash and PowerShell. zsh, the default on macOS, takes a `#` after a command as an argument, so explanations stand next to the commands and not behind them.
 - **A line of the Makefile is one plain command,** so it needs no POSIX shell. Apple ships GNU make 3.81, so the Makefile uses nothing newer.
 - **Local addresses are `127.0.0.1`.** `localhost` costs about two seconds per connection on Windows.
-- **CI runs the checks on all three systems,** and on macOS also the pipeline, with a native Postgres.
+- **CI runs the checks and the replayed pipeline on all three systems.** GitHub's Windows and macOS machines can't run Linux containers, so there Postgres runs without Docker.
+- **The search for secrets reads files as UTF-8 on every system.** A file that can't be read for it stops the run.
 - The deployment scripts need bash 3.2 or newer: Git Bash on Windows, and what macOS and Linux come with.
 
 **Later, on the live site:** the demo GIF, the video, a screenshot of an MCP client, and the live address in the README.
@@ -71,7 +72,8 @@ Drafts of the website case study, the LinkedIn post and the CV line, for the own
 | L5 | A lost local connection is retried, and after the last attempt reported; the pair works like Python's own | `tests/unit/test_socketpairs.py` |
 | L8 | Every locked package has a build for every supported system | `tests/unit/test_platforms.py` |
 | L9 | The guides' commands can be pasted into any shell; the Makefile needs no POSIX shell; local addresses skip `localhost` | `tests/unit/test_platforms.py` |
-| L10 | The checks pass on Windows, macOS and Linux; the database tests and the replayed pipeline pass on macOS | CI |
+| L10 | The checks, the database tests and the replayed pipeline pass on Windows, macOS and Linux | CI |
+| L11 | A secret is found whatever else is in the file, and whatever the system's encoding | `tests/unit/test_redact.py` |
 | L6 | The quick start works in a fresh clone within 10 minutes, on two keys | manual, timed |
 | L7 | Somebody who doesn't know the project can say after 30 seconds what it does and why to believe it | manual, by the owner |
 

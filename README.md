@@ -86,6 +86,7 @@ A few of the problems in the [journal](docs/journal.md), which has all of them:
 - **Whole sections disappeared.** The writer ignored the limit of 30 sentences a page and wrote up to 61. The code kept the first 30, so the end of the page was paid for and thrown away. The limit is now part of the task, and what is still too long is cut evenly.
 - **A defence could have been used as a weapon.** Lines that give orders to an AI model may not be cited. At first that also ruled out every range around such a line, so one planted comment per function would have silenced the Ask agent. Now only the line itself is cut out.
 - **The judge answered in prose one time in five.** One of the companies that host the judge model ignored the required format, although it lists the feature. Leaving that host out fixed it.
+- **On Windows, a file with an emoji was never searched for secrets.** The library for it reads files in the system's encoding, takes what it can't decode for binary, and says nothing. It was right on Linux, where CI ran. CI now replays the whole pipeline on Windows and macOS too.
 - **Two long runs never ended.** The model had answered, but Python on Windows was waiting, without a time limit, for a local connection that never came. It now waits 5 seconds and tries again.
 
 ## Run it locally
