@@ -57,27 +57,50 @@ jobs:
         if: always()
         run: make down ENV_FILE=.env.example
 
-  # GitHub's Macs can't run Docker, so Postgres comes from Homebrew.
-  macos:
-    name: integration + eval gate (macOS)
-    runs-on: macos-latest
+  # GitHub's Windows and macOS machines can't run Linux containers, so Postgres runs without Docker.
+  native:
+    name: integration + eval gate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
       - run: uv sync --locked
-      - name: Start Postgres with pgvector
+      - name: Start Postgres with pgvector (macOS)
+        if: runner.os == 'macOS'
         run: |
-          brew install --quiet postgresql@17 pgvector
-          brew services start postgresql@17
-          bin="$(brew --prefix postgresql@17)/bin"
+          # Homebrew builds pgvector for the two newest versions of Postgres.
+          brew install --quiet postgresql@18 pgvector
+          brew services start postgresql@18
+          bin="$(brew --prefix postgresql@18)/bin"
           for _ in $(seq 30); do "$bin/pg_isready" --quiet && break; sleep 1; done
           "$bin/createuser" --superuser warden
           "$bin/createdb" --owner warden warden
+      - name: Start Postgres with pgvector (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          PGUSER: postgres
+          # The image's documented default, and pgvector v0.8.7 as in infra/docker-compose.yml.
+          PGPASSWORD: root # pragma: allowlist secret
+          PGVECTOR: f37c13f68b57d2c3472b2214fbcff699d6d34876 # pragma: allowlist secret
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          git init -q "%RUNNER_TEMP%\pgvector" && cd /d "%RUNNER_TEMP%\pgvector" || exit /b 1
+          git fetch -q --depth 1 https://github.com/pgvector/pgvector.git %PGVECTOR% && git checkout -q FETCH_HEAD || exit /b 1
+          nmake /NOLOGO /F Makefile.win && nmake /NOLOGO /F Makefile.win install || exit /b 1
+          sc config postgresql-x64-17 start= demand && net start postgresql-x64-17 || exit /b 1
+          "%PGBIN%\psql" -h 127.0.0.1 -d postgres -c "create role warden superuser login password 'warden'" -c "create database warden owner warden"
       - run: make migrate
       - run: make test-integration
+        env: # it looks for production's Postgres 16, which only the Compose file has
+          PYTEST_ADDOPTS: --deselect tests/integration/test_postgres.py::test_versions_match_production
       - run: make eval-gate
 
   page:
