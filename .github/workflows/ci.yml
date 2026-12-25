@@ -50,3 +50,36 @@ jobs:
       - name: Stop services
         if: always()
         run: make down ENV_FILE=.env.example
+
+  page:
+    name: web page
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --no-fund
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  image:
+    name: API image
+    runs-on: ubuntu-24.04-arm # as in Lambda
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --locked
+      - name: Start Postgres from the Compose file
+        run: make up ENV_FILE=.env.example SERVICES=postgres
+      - run: make migrate
+      - run: docker build -f infra/Dockerfile -t ew-api:check .
+      - run: infra/check_image.sh ew-api:check

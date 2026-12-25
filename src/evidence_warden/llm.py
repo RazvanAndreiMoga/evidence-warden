@@ -2,7 +2,8 @@
 
 Callers name a LiteLLM alias, never a provider model; `infra/litellm/config.yaml` maps aliases
 to models (ADR-0001). In development every call goes through the LiteLLM proxy, which holds the
-provider keys and sends traces to Langfuse. The in-process SDK mode for production is M7
+provider keys and sends traces to Langfuse. On the live site (`MODEL_MODE=sdk`) LiteLLM runs in
+this process, with the same config file, only the aliases the site needs, and no tracing
 (ADR-0002).
 """
 
@@ -12,6 +13,8 @@ import secrets
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Literal
 
 # Prices come from the price map bundled with the pinned LiteLLM version, not one downloaded at
@@ -20,6 +23,7 @@ os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
 import httpx
 import litellm
+import yaml
 from litellm import exceptions as provider_errors
 
 from evidence_warden.config import Settings, get_settings
@@ -41,6 +45,10 @@ class Alias(StrEnum):
 
 
 CHAT_ALIASES = frozenset(Alias) - {Alias.EMBED}
+LIVE_ALIASES = frozenset({Alias.ASKER, Alias.CHEAP, Alias.EMBED})
+"""What the live site may call in-process."""
+LIVE_TIMEOUT = 60
+LIVE_RETRIES = 1
 
 # Current Claude and OpenAI models reject these (ADR-0001, rule 1). Failing here gives a clear
 # error instead of a provider 400 halfway through a batch run.
@@ -69,7 +77,7 @@ def complete(
     """
     if params.get("stream"):
         raise ValueError("complete() does not stream; use stream()")
-    response = litellm.completion(**_request(alias, messages, trace_id, settings, params))
+    response = _send(_request(alias, messages, trace_id, settings, params), settings)
     if not isinstance(response, litellm.ModelResponse):
         raise TypeError(f"expected a ModelResponse, got {type(response).__name__}")
     return response
@@ -91,8 +99,8 @@ def stream(
     if "stream" in params or "stream_options" in params:
         raise ValueError("stream() sets `stream` and `stream_options` itself")
     request = _request(alias, messages, trace_id, settings, params)
-    response: Iterable[Any] = litellm.completion(
-        **request, stream=True, stream_options={"include_usage": True}
+    response: Iterable[Any] = _send(
+        {**request, "stream": True, "stream_options": {"include_usage": True}}, settings
     )
     return iter(response)
 
@@ -102,7 +110,8 @@ class Collected:
     response: litellm.ModelResponse
     """The chunks assembled into one response, with usage and cost."""
     model: str | None
-    """The provider model that answered, from the proxy's headers; None if it didn't say."""
+    """The provider model that answered: from the proxy's headers, or from the in-process router's
+    deployment. None if neither says."""
     fallbacks: int
     """How many fallbacks the proxy tried before this answer."""
 
@@ -122,7 +131,9 @@ def collect(chunks: Iterable[Any], messages: Sequence[Mapping[str, Any]]) -> Col
     for chunk in received:
         params = getattr(chunk, "_hidden_params", None) or {}
         headers.update(params.get("additional_headers") or {})
-    model = _header(headers, "x-litellm-model-name")
+    model = _header(headers, "x-litellm-model-name") or _deployments.get(
+        str(hidden.get("model_id"))
+    )
     fallbacks = _header(headers, "x-litellm-attempted-fallbacks")
     return Collected(built, model, int(fallbacks) if fallbacks and fallbacks.isdigit() else 0)
 
@@ -146,6 +157,10 @@ def _request(
     chat_alias = _chat_alias(alias)
     _check_params(params)
     settings = settings or get_settings()
+    if settings.model_mode == "sdk":
+        if trace_id is not None and not _TRACE_ID.fullmatch(trace_id):
+            raise ValueError(f"trace_id must be 32 lowercase hex characters, got {trace_id!r}")
+        return {"model": chat_alias.value, "messages": [dict(m) for m in messages], **params}
 
     if trace_id is not None:
         if not _TRACE_ID.fullmatch(trace_id):
@@ -166,6 +181,44 @@ def _request(
         "api_key": settings.litellm_master_key.get_secret_value(),
         **params,
     }
+
+
+def _send(request: dict[str, Any], settings: Settings | None) -> Any:
+    settings = settings or get_settings()
+    if settings.model_mode == "sdk":
+        return _router(settings.litellm_config).completion(**request)
+    return litellm.completion(**request)
+
+
+_deployments: dict[str, str] = {}
+"""The router's deployment id → the provider model behind it."""
+
+
+@lru_cache(maxsize=2)
+def _live_config(path: str) -> dict[str, Any]:
+    """The proxy's config file, cut to the aliases of the live site."""
+    config: dict[str, Any] = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    models = [m for m in config["model_list"] if m["model_name"] in LIVE_ALIASES]
+    fallbacks = [
+        rule for rule in config["router_settings"]["fallbacks"] if set(rule) & LIVE_ALIASES
+    ]
+    return {"model_list": models, "fallbacks": fallbacks}
+
+
+@lru_cache(maxsize=2)
+def _router(path: str) -> litellm.Router:
+    router = litellm.Router(**_live_config(path), num_retries=LIVE_RETRIES, timeout=LIVE_TIMEOUT)
+    entry: Any
+    for entry in router.registry().all():
+        _deployments[str(entry["model_info"]["id"])] = str(entry["litellm_params"]["model"])
+    return router
+
+
+def warm_up(settings: Settings | None = None) -> None:
+    """Build the in-process router now rather than during the first question."""
+    settings = settings or get_settings()
+    if settings.model_mode == "sdk":
+        _router(settings.litellm_config)
 
 
 def _chat_alias(alias: Alias | str) -> Alias:
@@ -224,13 +277,18 @@ def embed(
         return Embeddings([], 0)
     settings = settings or get_settings()
     try:
-        response = litellm.embedding(
-            model=f"litellm_proxy/{Alias.EMBED.value}",
-            input=list(texts),
-            input_type=input_type,
-            api_base=settings.litellm_proxy_url,
-            api_key=settings.litellm_master_key.get_secret_value(),
-        )
+        if settings.model_mode == "sdk":
+            response = _router(settings.litellm_config).embedding(
+                model=Alias.EMBED.value, input=list(texts), input_type=input_type
+            )
+        else:
+            response = litellm.embedding(
+                model=f"litellm_proxy/{Alias.EMBED.value}",
+                input=list(texts),
+                input_type=input_type,
+                api_base=settings.litellm_proxy_url,
+                api_key=settings.litellm_master_key.get_secret_value(),
+            )
     except _TRANSIENT as exc:
         raise TransientModelError(f"{type(exc).__name__}: {exc}") from exc
     vectors = [list(item["embedding"]) for item in sorted(response.data, key=lambda d: d["index"])]
@@ -246,6 +304,11 @@ def alias_model(
     """The provider model behind `alias`, as the proxy reports it (for cache keys and records)."""
     resolved = Alias(alias)
     settings = settings or get_settings()
+    if settings.model_mode == "sdk":
+        for entry in _live_config(settings.litellm_config)["model_list"]:
+            if entry["model_name"] == resolved.value:
+                return str(entry["litellm_params"]["model"])
+        raise LookupError(f"the live site has no {resolved.value!r} alias")
     http = client or httpx.Client()
     try:
         reply = http.get(

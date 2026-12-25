@@ -90,6 +90,7 @@ from evidence_warden.cli_common import (
 from evidence_warden.cli_compare import compare_app
 from evidence_warden.cli_evals import eval_app, judge_app
 from evidence_warden.cli_redteam import redteam_app
+from evidence_warden.cli_site import site_app
 from evidence_warden.config import Settings, get_settings
 from evidence_warden.db.models import Page, Repo
 from evidence_warden.db.session import SchemaMissingError, get_engine, require_schema, upgrade
@@ -973,6 +974,7 @@ app.add_typer(judge_app, name="judge")
 app.add_typer(eval_app, name="eval")
 app.add_typer(compare_app, name="compare")
 app.add_typer(redteam_app, name="redteam")
+app.add_typer(site_app, name="site")
 
 
 @golden_app.command("check")

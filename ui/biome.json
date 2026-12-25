@@ -1,0 +1,9 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "files": { "includes": ["**", "!dist", "!public", "!package-lock.json"] },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "linter": {
+    "rules": { "preset": "recommended", "style": { "noDescendingSpecificity": "off" } }
+  },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } }
+}

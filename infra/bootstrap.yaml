@@ -1,0 +1,174 @@
+# What the owner creates once, with their own credentials (docs/deploy.md): the image registry, the
+# API's role, and the role that GitHub Actions uses to deploy. No AWS key is stored anywhere.
+#
+# The deploy role can't write IAM: it may only hand the API's role, made here, to the function.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: EvidenceWarden, created once by the owner
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    # Repositories made since July 2026 carry their ids in the token, so that nobody can take over
+    # a freed name: gh api repos/<owner>/<name>/actions/oidc/customization/sub
+    Default: RazvanAndreiMoga@61563457/evidence-warden@1504809765
+    Description: As GitHub names it in its sign-in tokens
+
+Resources:
+  Images:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      RepositoryName: evidence-warden-api
+      ImageTagMutability: IMMUTABLE
+      EmptyOnDelete: true
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules": [{"rulePriority": 1, "description": "The running image and one to go back to",
+          "selection": {"tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 2},
+          "action": {"type": "expire"}}]}
+      # Lambda pulls the image itself.
+      RepositoryPolicyText:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+            Condition:
+              StringLike:
+                aws:sourceArn: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:evidence-warden-*
+
+  ApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: evidence-warden-api
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: api
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameters
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/evidence-warden/DATABASE_URL
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/evidence-warden/ANTHROPIC_API_KEY
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/evidence-warden/VOYAGE_API_KEY
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/evidence-warden/ORIGIN_KEY
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/evidence-warden/*
+
+  GitHub:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: evidence-warden-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Ref GitHub }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                # Only a job of the `production` environment, which GitHub limits to main.
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:environment:production
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Stack
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStacks
+                  - cloudformation:ExecuteChangeSet
+                  - cloudformation:GetTemplateSummary
+                Resource:
+                  - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/evidence-warden/*
+                  - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31
+              - Sid: TemplateSummary
+                Effect: Allow
+                Action: cloudformation:GetTemplateSummary
+                Resource: "*"
+              - Sid: RegistryLogin
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: PushImage
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:DescribeImages
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:GetRepositoryPolicy
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !GetAtt Images.Arn
+              - Sid: Function
+                Effect: Allow
+                Action: lambda:*
+                Resource: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:evidence-warden-*
+              - Sid: GiveTheFunctionItsRole
+                Effect: Allow
+                Action: [iam:GetRole, iam:PassRole]
+                Resource: !GetAtt ApiRole.Arn
+              - Sid: Logs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DeleteLogGroup
+                  - logs:DescribeLogGroups
+                  - logs:ListTagsForResource
+                  - logs:PutRetentionPolicy
+                  - logs:TagResource
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:*
+              - Sid: Bucket
+                Effect: Allow
+                Action: s3:*
+                Resource:
+                  - !Sub arn:${AWS::Partition}:s3:::evidence-warden-${AWS::AccountId}
+                  - !Sub arn:${AWS::Partition}:s3:::evidence-warden-${AWS::AccountId}/*
+              - Sid: Cdn
+                Effect: Allow
+                Action: cloudfront:*
+                Resource: "*"
+              - Sid: Budget
+                Effect: Allow
+                Action: [budgets:ModifyBudget, budgets:ViewBudget, budgets:ListTagsForResource, budgets:TagResource]
+                Resource: !Sub arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/evidence-warden*
+              - Sid: Parameters
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource:
+                  # The read-only database role, for the export; CloudFront's header; the alarm's address.
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/evidence-warden/DATABASE_URL
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/evidence-warden/ORIGIN_KEY
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/evidence-warden/ALARM_EMAIL
+
+Outputs:
+  ImageRepository:
+    Value: !GetAtt Images.RepositoryUri
+  DeployRoleArn:
+    Description: Goes into the GitHub variable AWS_DEPLOY_ROLE
+    Value: !GetAtt DeployRole.Arn

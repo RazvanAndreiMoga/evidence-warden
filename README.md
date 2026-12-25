@@ -119,6 +119,15 @@ The MCP server gives a coding agent the same read-only tools: search, symbols, c
 
 A client that speaks streamable HTTP can use `http://127.0.0.1:8000/mcp` while `warden serve` runs.
 
+The web page (spec: [m7-ui-deploy](docs/specs/m7-ui-deploy.md); needs Node 24):
+
+```sh
+make ui                      # http://localhost:5173, with the pages in your database
+make ui-check                # its lint, types, tests and build
+```
+
+It reads the pages from files that `warden site export` writes, so only Ask needs `warden serve`. The public site isn't online yet. It is built for AWS (Lambda, CloudFront, S3) and Neon Postgres, with a daily spending cap, limits per visitor, and no stored questions. How to deploy it, limit it and take it down: [docs/deploy.md](docs/deploy.md).
+
 ## Read more
 
 - [AGENTS.md](AGENTS.md): how work is done here, by people and coding agents

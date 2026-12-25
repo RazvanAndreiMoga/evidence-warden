@@ -301,6 +301,8 @@ class Asker:
     clock: Callable[[], float] = time.perf_counter
     max_steps: int = MAX_STEPS
     max_tool_calls: int = MAX_TOOL_CALLS
+    max_cost_usd: float | None = None
+    """Once the calls so far cost this much, the next one must answer (m7-ui-deploy, scope 3)."""
     _specs: dict[str, ToolSpec] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -341,7 +343,10 @@ class Asker:
             writer = get_stream_writer()
             step = state.get("step", 0) + 1
             messages = list(state["messages"])
-            last = step >= self.max_steps
+            spent = sum(r.cost_usd for r in records)
+            last = step >= self.max_steps or (
+                self.max_cost_usd is not None and spent >= self.max_cost_usd
+            )
             if last:
                 messages.append({"role": "user", "content": self.prompt.section("last_step")})
             params: dict[str, Any] = {"tools": self.definitions, "max_tokens": STEP_MAX_TOKENS}

@@ -1,11 +1,13 @@
 """Spec A5: the gateway calls the proxy by alias, adds trace headers, and refuses bad input."""
 
 import re
+from pathlib import Path
 from typing import Any
 
 import httpx
 import litellm
 import pytest
+import yaml
 from litellm import exceptions as litellm_errors
 
 from evidence_warden import llm
@@ -264,3 +266,56 @@ def test_alias_model_reads_the_proxy(settings: Settings) -> None:
     assert seen[0].headers["Authorization"] == "Bearer sk-test-master"
     with pytest.raises(LookupError, match="writer"):
         llm.alias_model(Alias.WRITER, settings=settings, client=client)
+
+
+# -- m7-ui-deploy G6: LiteLLM in this process, without the proxy
+
+CONFIG = Path(__file__).resolve().parents[2] / "infra" / "litellm" / "config.yaml"
+
+
+@pytest.fixture
+def live(monkeypatch: pytest.MonkeyPatch) -> Settings:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-not-a-key")  # pragma: allowlist secret
+    monkeypatch.setenv("VOYAGE_API_KEY", "pa-not-a-key")  # pragma: allowlist secret
+    llm._router.cache_clear()
+    return Settings(_env_file=None, model_mode="sdk", litellm_config=str(CONFIG))
+
+
+def test_the_live_router_has_only_its_aliases_with_the_models_of_the_config(live: Settings) -> None:
+    entries = {m["model_name"]: m for m in yaml.safe_load(CONFIG.read_text("utf-8"))["model_list"]}
+    router = llm._router(live.litellm_config)
+    assert set(router.registry().names()) == llm.LIVE_ALIASES
+    for alias in llm.LIVE_ALIASES:
+        assert llm.alias_model(alias, settings=live) == entries[alias]["litellm_params"]["model"]
+    with pytest.raises(LookupError, match="writer"):
+        llm.alias_model("writer", settings=live)
+
+
+def test_in_process_calls_name_the_alias_and_carry_no_proxy_settings(
+    live: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeCompletion()
+    monkeypatch.setattr(llm._router(live.litellm_config), "completion", fake)
+    complete("cheap", MESSAGES, settings=live, trace_id=new_trace_id(), max_tokens=10)
+    assert fake.calls == [{"model": "cheap", "messages": MESSAGES, "max_tokens": 10}]
+    list(llm.stream("asker", MESSAGES, settings=live))
+    assert fake.calls[1]["model"] == "asker"
+    assert fake.calls[1]["stream_options"] == {"include_usage": True}
+    with pytest.raises(ValueError, match="sampling parameters"):
+        complete("cheap", MESSAGES, settings=live, temperature=0)
+
+
+def test_the_fallback_answers_and_is_named(live: Settings) -> None:
+    router = llm._router(live.litellm_config)
+    chunks = list(
+        router.completion(
+            model="asker",
+            messages=MESSAGES,
+            stream=True,
+            mock_testing_fallbacks=True,
+            mock_response="pong",
+        )
+    )
+    collected = llm.collect(chunks, MESSAGES)
+    assert collected.model == llm.alias_model("cheap", settings=live)
+    assert collected.response.choices[0].message.content == "pong"

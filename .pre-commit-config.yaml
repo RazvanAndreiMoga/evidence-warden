@@ -12,6 +12,9 @@ repos:
       - id: check-merge-conflict
       - id: check-toml
       - id: check-yaml
+        # CloudFormation has tags of its own (!Ref, !Sub). tests/unit/test_template.py checks both
+        # files with cfn-lint.
+        exclude: ^infra/(template|bootstrap)\.yaml$
       - id: detect-private-key
       - id: end-of-file-fixer
       - id: mixed-line-ending

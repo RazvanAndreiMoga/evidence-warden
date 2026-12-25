@@ -59,6 +59,20 @@ def answer_of(events: Sequence[AskEvent]) -> AnswerEvent:
     return found[0]
 
 
+def test_a_question_that_cost_too_much_must_answer_with_its_next_call() -> None:
+    """m7-ui-deploy G4. Every fake call costs $0.01."""
+    model = FakeModel([Step(calls=[READ]), Step(calls=[READ]), ANSWER])
+    agent, records = asker(model, max_cost_usd=0.02)
+    result = answer_of(run(agent)).result
+    assert [c.get("tool_choice") for c in model.calls] == [None, None, "none"]
+    assert result.checked.status == "grounded"
+    assert len(records) == 3
+    # Without a limit the same script runs as before.
+    free = FakeModel([Step(calls=[READ]), Step(calls=[READ]), ANSWER])
+    run(asker(free)[0])
+    assert [c.get("tool_choice") for c in free.calls] == [None, None, None]
+
+
 def test_the_loop_reads_code_then_answers_with_a_kept_citation() -> None:
     model = FakeModel([Step(calls=[READ]), ANSWER])
     agent, _ = asker(model)
