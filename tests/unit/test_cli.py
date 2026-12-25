@@ -1,6 +1,8 @@
 """Spec A7: the `warden` command line."""
 
 import re
+import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,6 +32,15 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 def plain(output: str) -> str:
     return _ANSI.sub("", output)
+
+
+def test_a_command_that_calls_no_model_starts_without_litellm() -> None:
+    """Its import is most of the start on Windows (spec m8-launch, L4)."""
+    code = "import sys, evidence_warden.cli; print('litellm' in sys.modules)"
+    done = subprocess.run(  # noqa: S603 (our own interpreter and code)
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert done.stdout.strip() == "False"
 
 
 def test_help_lists_doctor() -> None:

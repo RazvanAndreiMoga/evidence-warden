@@ -15,9 +15,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
-
-import litellm
+from typing import TYPE_CHECKING, Any
 
 from evidence_warden import llm
 from evidence_warden.agents.prompts import load_prompt
@@ -25,6 +23,9 @@ from evidence_warden.agents.structured import read_usage
 from evidence_warden.evals.asks import EvalError, read_jsonl, write_jsonl
 from evidence_warden.index.embed import CachedEmbedder
 from evidence_warden.llm import Embeddings, InputType
+
+if TYPE_CHECKING:
+    import litellm
 
 GATE_DIR = Path("evals/gate")
 EMBEDDINGS = "embeddings.zip"
@@ -135,7 +136,9 @@ class Response:
     tokens_out: int
     cost_usd: float
 
-    def build(self) -> litellm.ModelResponse:
+    def build(self) -> "litellm.ModelResponse":
+        import litellm
+
         response = litellm.ModelResponse(
             choices=[{"index": 0, "finish_reason": self.finish, "message": self.message}],
             usage={"prompt_tokens": self.tokens_in, "completion_tokens": self.tokens_out},

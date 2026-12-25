@@ -16,7 +16,6 @@ import uuid
 from collections.abc import Callable, Mapping
 from typing import Any
 
-import litellm
 import uvicorn
 from fastapi import Request
 from mcp.server.transport_security import TransportSecuritySettings
@@ -224,6 +223,8 @@ def _wake_database(engine: Engine) -> None:
 
 
 def main() -> None:
+    import litellm
+
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s %(message)s")
     for name in ("LiteLLM", "LiteLLM Router"):
         # Its messages may repeat a request. Failures are logged here, by their kind.
